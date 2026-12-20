@@ -7,7 +7,7 @@
 ```mermaid
 flowchart TB
   caller["Caller in India"] <-->|Phone audio| carrier["Plivo India"]
-  carrier <-->|India SIP trunk| room["LiveKit India room per call"]
+  carrier <-->|India SIP trunk| room["LiveKit Cloud India room per call"]
   staff["Authorized employee browser"] <-->|WebRTC| room
   carrier <-->|Transfer leg| mobile["Employee mobile"]
   room <-->|Audio tracks| worker["Python LiveKit agent"]

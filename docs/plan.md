@@ -1,6 +1,6 @@
 # Delivery plan
 
-**Current milestone · M0 planning and handoff.** This repository contains the design baseline. The next implementation task is T1 of the [India trial](india-trial.md). No live call has been verified.
+**Current milestone · M1 readiness.** M0 is complete. Verify Plivo India account readiness and LiveKit Cloud eligibility before T1 of the [India trial](india-trial.md). No live call has been verified.
 
 ## M0 · Repository baseline
 

@@ -27,12 +27,13 @@ These agreements describe the product direction. [Milestones](plan.md) determine
 | 21 | Defer advanced failover | Provide errors, staff escalation and callback handling where possible. No backup-provider orchestration yet. |
 | 22 | Deliver one usable end-to-end release | Prove the complete customer journey before expanding features. |
 | 23 | Python LiveKit Agents, Plivo India and Sarvam STT/TTS | Run the India trial first. Revisit architecture if measured results expose a blocker. |
+| 24 | LiveKit Cloud for the initial India trial | Minimize infrastructure work while testing call quality and routing. Verify plan eligibility and cost before provisioning. Reassess hosting after measurements. |
 
 ## Pending choices
 
 - Confirm Plivo India account, KYC, number availability, LiveKit region options and test budget. No account state assumed.
 - Select the LLM based on multilingual accuracy, tool reliability, latency, processing location and cost. Sarvam speech is agreed separately.
-- Candidate stack includes FastAPI, Next.js with TypeScript and S3 Mumbai. Hosting, authentication provider, job queue, recording source and WhatsApp provider remain open. Add Redis only for a measured need.
+- Candidate stack includes FastAPI, Next.js with TypeScript and S3 Mumbai. Application and worker hosting, authentication provider, job queue, recording source and WhatsApp provider remain open. Add Redis only for a measured need.
 - Confirm disclosure, consent and refusal handling, verification method, recording permissions, transcript and summary retention, backup expiry and provider deletion before real customer use. Only audio has an agreed 90-day default.
 - Confirm greeting, voice, office hours, staff destinations and inventory freshness rules. Ananya is a suggested persona.
 

@@ -5,7 +5,7 @@
 ## Preparation
 
 1. Verify organization region, KYC, test number, permitted employee destinations, spend ceiling and an authorized tester in India. Leave all production routes unchanged.
-2. Check [Plivo India requirements](https://www.plivo.com/docs/voice-agents/sip-trunking/deploy/calling-in-india) and [LiveKit region endpoints](https://docs.livekit.io/deploy/admin/regions/endpoints/). Confirm project eligibility and India pinning. Use the project's India SIP address, shaped like `<project>.india.sip.livekit.cloud`. Confirm the real endpoint in the console.
+2. Check [Plivo India requirements](https://www.plivo.com/docs/voice-agents/sip-trunking/deploy/calling-in-india). LiveKit Cloud lists [project region pinning](https://docs.livekit.io/deploy/admin/regions/region-pinning/) on Scale or higher. Verify eligibility, required routing controls and price before subscribing. For [SIP routing](https://docs.livekit.io/telephony/features/region-pinning/), confirm `<sip-subdomain>.india.sip.livekit.cloud` for inbound calls. For employee transfer legs set `destination_country` to `in` and verify actual routing. Check browser media placement separately.
 3. Restrict ingress to the intended trunk and number. Dispatch each call to a fresh room. Inspect region evidence and redacted failure codes. Plivo code 4590 indicates a media anchoring violation.
 4. Use synthetic profiles and listings, test credentials in a secret store and consenting staff. Disable capture until the approved disclosure and consent flow permits it. Set a test cutoff and a route restoration plan.
 
