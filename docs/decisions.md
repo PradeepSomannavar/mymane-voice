@@ -1,0 +1,39 @@
+# Product decisions
+
+These agreements describe the product direction. [Milestones](plan.md) determine when each capability ships. IDs follow the discovery conversation.
+
+| ID | Agreement | Reason or limit |
+| --- | --- | --- |
+| 01 | Internal MyMane product with configurable branding, credentials and rules | Keep a future SaaS path open. Defer tenancy, subscriptions and billing. |
+| 02 | Standalone dashboard, authentication and dedicated PostgreSQL | Existing website, CRM and Hostinger VPS stay untouched. Future integration uses authenticated APIs. |
+| 03 | Property editor, CSV/Excel import and document knowledge base | Structured inventory governs prices and availability. Brochures, FAQs and policies provide background. |
+| 04 | Help buyers, sellers, tenants and owners. Qualify leads, recommend listings and arrange visits | Humans negotiate, offer discounts, give legal assurances, take payments and close deals. Confirm a visit only against available slots. |
+| 05 | Direct mobile transfer, private warm handoff and browser takeover with monitoring | Test each path independently. Keep context and handle unanswered transfers. |
+| 06 | Kannada, Marathi, Hindi and English with automatic switching | Test mixed speech, Belagavi localities and Indian numbers. Preserve original transcripts and summarize in English. |
+| 07 | Friendly local executive with helpful sales guidance | Disclose AI, ask one question at a time, allow interruption. Name, greeting, voice and tone are configurable. |
+| 08 | Persistent, editable customer memory | Verify identity before revealing history. Track preferences, rejected listings, visits, ownership and follow-ups. Support correction and deletion. |
+| 09 | Conversation intelligence | Start with playback, transcripts and summaries. Add synchronized search, notes, bookmarks, quality, sentiment, lead and accuracy review. Flag uncertain judgments for people. |
+| 10 | Full operations dashboard | Live calls, history, customers, leads, properties, staff, analytics, settings and audit. Responsive UI with search, filters and light/dark themes. |
+| 11 | One receptionist with specialized workflows | Preserve context when switching among sales, rentals, leasing, visits and support. |
+| 12 | Hybrid agent studio | Prompts, tools, validation and conditions first. Visual editing, drafts, versions and rollback later. |
+| 13 | Target 5–10 simultaneous calls initially | Measure before claiming capacity. Scale workers toward 50+ if demand and quotas warrant it. |
+| 14 | Individual accounts and customizable role permissions | Owner, manager, sales and QA defaults. Separate playback, download, monitor and takeover rights. Audit sensitive actions. |
+| 15 | Two-way WhatsApp after voice | Consent-based sharing first, then shared memory, inbox and human takeover. |
+| 16 | All outbound customer calls are human-initiated and human-led | AI can create callback tasks. No automated customer dialer or voice campaigns. |
+| 17 | Staff click-to-call from browser or mobile via Plivo | Subject to India support. AI may assist after the call with summaries and notes. |
+| 18 | Configurable routing and fallback | Try assigned staff, relevant available team, then eligible backup. Consider language, locality, workload and hours. Offer a callback if unavailable. |
+| 19 | Private recordings with verified ingestion and automated expiry | Default audio retention is 90 days from call end. Include provider copies and failed deletions in lifecycle tracking. |
+| 20 | Testing and evaluation studio | Start with a browser playground. Add multilingual scenarios, trace inspection, scoring, version comparison and rollback. |
+| 21 | Defer advanced failover | Provide errors, staff escalation and callback handling where possible. No backup-provider orchestration yet. |
+| 22 | Deliver one usable end-to-end release | Prove the complete customer journey before expanding features. |
+| 23 | Python LiveKit Agents, Plivo India and Sarvam STT/TTS | Run the India trial first. Revisit architecture if measured results expose a blocker. |
+
+## Pending choices
+
+- Confirm Plivo India account, KYC, number availability, LiveKit region options and test budget. No account state assumed.
+- Select the LLM based on multilingual accuracy, tool reliability, latency, processing location and cost. Sarvam speech is agreed separately.
+- Candidate stack includes FastAPI, Next.js with TypeScript and S3 Mumbai. Hosting, authentication provider, job queue, recording source and WhatsApp provider remain open. Add Redis only for a measured need.
+- Confirm disclosure, consent and refusal handling, verification method, recording permissions, transcript and summary retention, backup expiry and provider deletion before real customer use. Only audio has an agreed 90-day default.
+- Confirm greeting, voice, office hours, staff destinations and inventory freshness rules. Ananya is a suggested persona.
+
+When revising a decision, retain its ID, explain the change and link the updated plan or review.

@@ -1,0 +1,27 @@
+# Local configuration and provider credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+secrets/
+# Private call material
+recordings/
+transcripts/
+traces/
+*.wav
+*.mp3
+*.ogg
+*.m4a
+*.pcap*
+*.log
+*.sql.gz
+# Local development
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+.next/
+dist/
+.DS_Store

@@ -1,0 +1,92 @@
+# Architecture
+
+**Design target, pending [India validation](india-trial.md).** Build one internal application with a separate Python voice worker. The API and background work can share a codebase. Keep live audio independent of dashboard availability. M1 uses test fixtures where the diagram shows full product services.
+
+## 1 · System boundaries
+
+```mermaid
+flowchart TB
+  caller["Caller in India"] <-->|Phone audio| carrier["Plivo India"]
+  carrier <-->|India SIP trunk| room["LiveKit India room per call"]
+  staff["Authorized employee browser"] <-->|WebRTC| room
+  carrier <-->|Transfer leg| mobile["Employee mobile"]
+  room <-->|Audio tracks| worker["Python LiveKit agent"]
+  worker <-->|Speech recognition and synthesis| speech["Sarvam"]
+  worker <-->|Minimal context and tool requests| model["LLM to evaluate"]
+  staff -->|Authenticated requests| api["MyMane application API"]
+  api -->|Scoped join tokens and call control| room
+  worker -->|Validated tool calls| api
+  api --> db[("Dedicated PostgreSQL")]
+  carrier -->|Call events| events["Verified event intake"]
+  room -->|Room events| events
+  events --> jobs["Post-call jobs"]
+  jobs --> db
+  source["Selected recorder"] -->|Private ingestion| jobs
+  jobs --> store[("Private audio storage")]
+  api -->|Authorized playback| store
+```
+
+- **Media.** Use India-specific SIP routing and verify actual media placement. Check speech, model, recording and storage processing separately. SIP configuration alone does not establish end-to-end residency.
+- **Control.** The backend authenticates staff, checks access to the specific call and issues short-lived role-scoped credentials. A monitor cannot publish audio. A takeover changes the active speaker only after employee acceptance.
+- **Business data.** The model proposes actions. Server tools validate inputs, caller verification, permissions and business rules. Property prices come from current structured listings. Document retrieval covers policy and FAQs. No direct model access to SQL, credentials or arbitrary destinations.
+- **Recording.** Compare Plivo recording against LiveKit room recording during M1. Select one authoritative source after testing. Confirm audio coverage when participants leave the room. A direct transfer may end room visibility.
+
+## 2 · Inbound call and warm handover
+
+```mermaid
+sequenceDiagram
+    participant C as Caller
+    participant R as Plivo and LiveKit
+    participant A as AI receptionist
+    participant B as Application
+    participant H as Employee
+    C->>R: Call test number
+    R->>A: Dispatch to isolated room
+    A->>C: Identify AI and explain recording
+    A->>B: Apply recording preference before capture
+    C->>A: Request a rental
+    A->>B: Search verified active listings
+    B-->>A: Matching IDs and facts
+    A-->>C: Discuss verified options
+    C->>A: Ask for a human
+    A->>R: Place caller on hold
+    R->>H: Invite authorized employee on private leg
+    alt Employee available
+        A->>H: Brief privately with relevant details
+        H-->>R: Accept handover
+        R->>R: Bridge employee and silence assistant
+        H-->>C: Continue conversation
+    else Busy or declined
+        R-->>A: Resume caller audio
+        A->>C: Offer employee callback
+        opt Caller agrees
+            A->>B: Create one staff task
+        end
+    end
+    R-->>B: Reconcile leg outcomes and duration
+```
+
+Arrows show logical interactions. Caller audio travels over the media path in diagram 1. A private staff leg is a design requirement to test. Never play a briefing into the shared room. Browser takeover uses authorized room participation. Direct transfer skips the briefing. No path permits autonomous outbound calls to customers.
+
+## 3 · Call record and retention
+
+```mermaid
+flowchart TB
+  event["Verified event"] --> dedup{"Already handled?"}
+  dedup -->|Yes| ack["Acknowledge"]
+  dedup -->|No| ledger["Persist event and enqueue work"]
+  ledger --> session["Call and linked legs"]
+  session -->|When permitted| summary["Transcript and English summary"]
+  session --> usage["Usage and estimated cost"]
+  session --> check{"Recording expected?"}
+  check -->|No| skip["Store capture decision"]
+  check -->|Yes| ingest["Fetch and verify private audio"]
+  ingest -->|Failed| retry["Bounded retry and alert"]
+  ingest -->|Verified| audio["Authorized playback"]
+  audio --> expiry["Expire at call end plus 90 days"]
+  expiry --> audit["Verify deletion and audit outcome"]
+```
+
+Use one internal call ID across provider call legs, room identifiers and events. Deduplicate by source and event ID. Reconcile out-of-order delivery, including recording-ready before call-ended. Keep ingestion failures visible. Do not remove a source copy until the intended retained copy has been verified. Apply deletion policy across providers and backups.
+
+**Proposed records** include staff and grants, customers and verification state, listings, knowledge sources, calls and legs, turns, recording metadata, leads, tasks, usage and audit events. Store private object keys in PostgreSQL and authorize each playback request. Apply separate consent and retention decisions to transcripts, summaries and customer memory.
