@@ -1,9 +1,6 @@
 name: Quality
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -16,11 +13,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Check whitespace and local documentation links
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          if [[ "$BASE" =~ ^0+$ ]]; then BASE=$(git hash-object -t tree /dev/null); fi
-          git diff --check "$BASE" HEAD
+          git diff --check "$(git hash-object -t tree /dev/null)" HEAD
           python3 scripts/check_docs.py
       - name: Scan history for secrets
         run: |

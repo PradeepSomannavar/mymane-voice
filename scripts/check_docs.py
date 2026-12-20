@@ -13,19 +13,20 @@ def anchors(path):
             yield title.replace(" ", "-")
 
 
-def main():
+def main(root=None):
+    root = root or Path.cwd()
     files = subprocess.check_output(["git", "ls-files", "-z", "*.md"]).decode()
     errors = []
     count = 0
     for name in filter(None, files.split("\0")):
-        source = Path(name)
+        source = root / name
         for raw in re.findall(r"\]\(([^)]+)\)", source.read_text(encoding="utf-8")):
             link = urlsplit(raw)
             if link.scheme or link.netloc:
                 continue
             count += 1
             path = source.parent / unquote(link.path) if link.path else source
-            if not path.resolve().is_relative_to(Path.cwd()) or not path.exists():
+            if not path.resolve().is_relative_to(root) or not path.exists():
                 errors.append(f"{source} links to missing or external path {raw}")
             elif link.fragment and unquote(link.fragment) not in anchors(path):
                 errors.append(f"{source} links to missing heading {raw}")
