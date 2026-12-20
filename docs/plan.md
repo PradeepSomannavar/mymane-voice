@@ -17,7 +17,7 @@ Maintain a private repository with the [decision register](decisions.md), [archi
 
 | Order | Deliverable | Acceptance check |
 | --- | --- | --- |
-| 1 | Standalone login, basic roles, PostgreSQL and dashboard shell | An employee can sign in. An unauthorized account cannot read another employee's restricted calls or audio. |
+| 1 | Google OpenID Connect and email/password login, basic roles, PostgreSQL and dashboard shell | Test each login method independently. Verify identical permissions for a linked employee, deny disabled accounts on both paths and block unauthorized access to restricted calls and recordings. |
 | 2 | Property editor, import and knowledge | Import sample listings, report invalid rows, avoid duplicates and exclude withdrawn properties. Cite the listing or policy behind each answer internally. |
 | 3 | AI configuration, browser playground and inbound receptionist | Change a greeting, run a simulated conversation and repeat by phone. Search inventory, capture seller leads and preserve context through language changes. |
 | 4 | Customer profiles, lead ownership and human handover | Verify returning callers before recall. Transfer to an available employee or offer a callback task. Repeated events create no duplicate task. |

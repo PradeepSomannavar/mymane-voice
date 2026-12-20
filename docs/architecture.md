@@ -35,6 +35,12 @@ Add these tools as their features enter scope.
 | Later workflow editor | React Flow for visual editing once workflow execution is tested |
 | Testing | Vitest for logic and components, Playwright for browser journeys including denied microphone access and disconnects |
 
+## Employee sign-in
+
+M2 offers direct Google OpenID Connect and email/password. Both methods resolve to an internal employee ID. Roles, account status and audit history belong to that employee. An employee can use one method without configuring the other.
+
+Proposed linking rule for review — require an authenticated employee to confirm a second method before linking it. Never merge accounts solely because their email addresses match. Keep enrollment separate from sign-in.
+
 ## Python backend
 
 - Exclude Supabase services and SDKs across the stack. Keep employee roles and permissions in dedicated PostgreSQL and enforce them in FastAPI independently of the sign-in method.
