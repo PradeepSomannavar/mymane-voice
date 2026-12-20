@@ -5,8 +5,9 @@ description: Design or review MyMane Voice screens, including the browser trial,
 
 Apply these defaults to the current [milestone](../../../docs/plan.md). M1 needs only the browser trial controls.
 
-## Thin borders
+## Thin borders and subtle corners
 
+- Use the same corner radii in both themes. Set buttons and inputs to 4px, panels to 6px and dialogs to 8px. Keep shared interior edges square so adjoining panels meet cleanly.
 - Use a shared 1 CSS px solid divider for panel edges, table rows and the sidebar. Start with light gray on white and muted slate on dark surfaces. Give adjacent panels one shared edge to avoid a double line.
 - Separate related content with spacing and typography. Skip nested outlines and heavy shadows. Use stronger contrast for input edges and a distinct keyboard focus ring outside the control.
 
