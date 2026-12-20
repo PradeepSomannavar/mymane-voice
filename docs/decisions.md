@@ -31,12 +31,13 @@ These agreements describe the product direction. [Milestones](plan.md) determine
 | 25 | Plivo account created, KYC pending at discovery | Readiness update only. Track current status in the [India trial](india-trial.md). |
 | 26 | Configurable LLM providers with one active model per session | Compare candidates using the [same scenarios](model-benchmark.md). Keep Sarvam for speech. Automatic failover remains deferred under 21. |
 | 27 | Modular monorepo with independently deployable applications | Keep contracts, code and documentation together. Create each [module](architecture.md#repository-layout) when its first implementation lands. |
+| 28 | [Python backend](architecture.md#python-backend) with FastAPI, Pydantic, OpenAPI and WebSockets. PostgreSQL with SQLAlchemy and Alembic. Use uv, pytest and Ruff. | Keep the API, LiveKit agent and background worker in separate processes while sharing one language and toolchain. |
 
 ## Pending choices
 
 - Confirm Plivo region, KYC completion, number availability, LiveKit region options and test budget.
 - Select the LLM based on multilingual accuracy, tool reliability, latency, processing location and cost. Sarvam speech is agreed separately.
-- Candidate stack includes FastAPI, Next.js with TypeScript and S3 Mumbai. Application and worker hosting, authentication provider, job queue, recording source and WhatsApp provider remain open. Add Redis only for a measured need.
+- Next.js with TypeScript and S3 Mumbai remain candidates. Application and worker hosting, authentication provider, job queue, recording source and WhatsApp provider remain open. Add Redis only for a measured need.
 - Confirm disclosure, consent and refusal handling, verification method, recording permissions, transcript and summary retention, backup expiry and provider deletion before real customer use. Only audio has an agreed 90-day default.
 - Confirm greeting, voice, office hours, staff destinations and inventory freshness rules. Ananya is a suggested persona.
 

@@ -20,6 +20,13 @@ Create each path when it has working code. M1 starts with the voice agent, a min
 
 Each app owns its entry point, runtime configuration and build. Share reusable code through packages. Communicate across app boundaries through APIs or events. Keep schema changes compatible with the previous deployment until consumers migrate. Test affected consumers when a shared package changes.
 
+## Python backend
+
+- FastAPI serves HTTP requests. Validate inputs and outputs with Pydantic and publish the OpenAPI schema for client generation. Define dashboard WebSocket event schemas separately in `packages/contracts`.
+- Send authorized dashboard updates over WebSockets. Keep browser call audio on LiveKit WebRTC. The LiveKit Agents Python process handles speech and interruptions independently of the API and background worker.
+- Use SQLAlchemy for PostgreSQL access in the API and worker. Maintain one Alembic migration history in `packages/database`. The agent uses API tools for business data.
+- Manage Python dependencies with uv. Run pytest for behavior and Ruff for linting and formatting. Introduce the database and migration tooling when persistent data enters scope.
+
 ## 1 · System boundaries
 
 ```mermaid
@@ -32,7 +39,8 @@ flowchart TB
   worker <-->|Speech recognition and synthesis| speech["Sarvam"]
   worker <-->|Minimal context and tool requests| adapter["LLM adapter"]
   adapter <-->|Streaming| model["One configured model per session"]
-  staff -->|Authenticated requests| api["MyMane application API"]
+  staff -->|Authenticated HTTP requests| api["MyMane FastAPI backend"]
+  api -->|WebSocket updates| staff
   api -->|Scoped join tokens and call control| room
   worker -->|Validated tool calls| api
   api --> db[("Dedicated PostgreSQL")]
