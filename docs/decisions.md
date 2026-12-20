@@ -37,6 +37,7 @@ These agreements describe the product direction. [Milestones](plan.md) determine
 | 31 | Offer direct Google OpenID Connect and email/password at the first dashboard release (M2) | Employees can use either supported method. FastAPI applies the same employee permissions to both. |
 | 32 | [Invitation-only onboarding](architecture.md#employee-sign-in) with administrator-created accounts and no public registration | Administrators assign roles and departments. Employees activate their own access using either login method. |
 | 33 | [Hybrid development environment](architecture.md#development-environment) | Run application processes locally, use Docker Compose for data services and connect to LiveKit Cloud and Sarvam. Production hosting remains open. |
+| 34 | [Feature branches, reviewed pull requests and GitHub Actions](../CONTRIBUTING.md) | Check changes before merging. Enable required checks on main when supported by the private repository plan. |
 
 ## Pending choices
 

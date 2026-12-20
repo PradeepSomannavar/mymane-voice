@@ -1,5 +1,7 @@
 # Working on MyMane Voice
 
+- Use [feature branches and pull requests](CONTRIBUTING.md). Follow Conventional Commits. Review the diff and wait for green checks before merging.
+
 - Read [the plan](docs/plan.md) first. Match the task to the active milestone, [decisions](docs/decisions.md) and relevant [architecture](docs/architecture.md) boundary. Later features stay in the backlog.
 - Follow the latest explicit owner decision. Record changes with rationale. If a material choice remains unresolved, ask one question with a recommendation and why.
 - Keep the first trial isolated from MyMane production. Use synthetic data. Keep secrets, phone numbers, recordings, transcripts and raw provider traces out of Git and logs.
