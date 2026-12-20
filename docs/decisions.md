@@ -41,6 +41,7 @@ These agreements describe the product direction. [Milestones](plan.md) determine
 | 35 | Run automated checks locally while hosted runners are unavailable | Keep PR review and use local results for merge decisions. Retain the hosted workflow for manual use when available. |
 | 36 | [Dashboard design](../.agents/skills/mymane-dashboard-design/SKILL.md) combines a structured SaaS layout with live voice monitoring | Use thin borders in both themes. Keep call state, elapsed time and employee actions easy to find. |
 | 37 | Use subtly rounded corners alongside 1px borders | Buttons and inputs use 4px, panels 6px and dialogs 8px in both themes. |
+| 38 | Default to Light and offer Dark and System | Save each employee's selection. Follow device theme changes only when System is selected. |
 
 ## Pending choices
 

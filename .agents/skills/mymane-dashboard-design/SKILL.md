@@ -5,6 +5,11 @@ description: Design or review MyMane Voice screens, including the browser trial,
 
 Apply these defaults to the current [milestone](../../../docs/plan.md). M1 needs only the browser trial controls.
 
+## Theme preferences
+
+- Default to Light even on a dark device. Offer Light, Dark and System. Save the selection per employee, including System as a distinct choice. Only System follows device changes.
+- Use neutral surfaces and thin dividers in both themes. Avoid decorative gradients and glows. Verify that switching accounts on the same browser restores each employee's own choice.
+
 ## Thin borders and subtle corners
 
 - Use the same corner radii in both themes. Set buttons and inputs to 4px, panels to 6px and dialogs to 8px. Keep shared interior edges square so adjoining panels meet cleanly.
