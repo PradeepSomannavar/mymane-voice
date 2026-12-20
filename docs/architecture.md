@@ -20,6 +20,21 @@ Create each path when it has working code. M1 starts with the voice agent, a min
 
 Each app owns its entry point, runtime configuration and build. Share reusable code through packages. Communicate across app boundaries through APIs or events. Keep schema changes compatible with the previous deployment until consumers migrate. Test affected consumers when a shared package changes.
 
+## React frontend
+
+Build `apps/web` with React, Vite and TypeScript using pnpm. For M1, use the LiveKit React SDK for a minimal browser client that can join a test room, show connection and microphone status, mute and disconnect. Obtain scoped tokens from the backend. Keep provider secrets out of the browser bundle.
+
+Add these tools as their features enter scope.
+
+| Area | Tools and responsibility |
+| --- | --- |
+| Dashboard | Tailwind CSS, shadcn/ui, Lucide icons and Motion for transitions |
+| Navigation and data | TanStack Router for routes and TanStack Query for server data. Refresh affected queries on WebSocket events and reconnect. |
+| Local interaction | Zustand for shared UI state. Keep call media state in LiveKit and avoid duplicating server records. |
+| Forms and records | React Hook Form and Zod for input validation, TanStack Table for lists and Recharts for analytics |
+| Later workflow editor | React Flow for visual editing once workflow execution is tested |
+| Testing | Vitest for logic and components, Playwright for browser journeys including denied microphone access and disconnects |
+
 ## Python backend
 
 - FastAPI serves HTTP requests. Validate inputs and outputs with Pydantic and publish the OpenAPI schema for client generation. Define dashboard WebSocket event schemas separately in `packages/contracts`.
@@ -33,7 +48,7 @@ Each app owns its entry point, runtime configuration and build. Share reusable c
 flowchart TB
   caller["Caller in India"] <-->|Phone audio| carrier["Plivo India"]
   carrier <-->|India SIP trunk| room["LiveKit Cloud India room per call"]
-  staff["Authorized employee browser"] <-->|WebRTC| room
+  staff["Employee browser · React and TypeScript"] <-->|WebRTC| room
   carrier <-->|Transfer leg| mobile["Employee mobile"]
   room <-->|Audio tracks| worker["Python LiveKit agent"]
   worker <-->|Speech recognition and synthesis| speech["Sarvam"]
