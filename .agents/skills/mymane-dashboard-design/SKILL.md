@@ -1,0 +1,18 @@
+---
+name: mymane-dashboard-design
+description: Design or review MyMane Voice screens, including the browser trial, dashboard tables, call controls and live monitoring in light and dark themes.
+---
+
+Apply these defaults to the current [milestone](../../../docs/plan.md). M1 needs only the browser trial controls.
+
+## Thin borders
+
+- Use a shared 1 CSS px solid divider for panel edges, table rows and the sidebar. Start with light gray on white and muted slate on dark surfaces. Give adjacent panels one shared edge to avoid a double line.
+- Separate related content with spacing and typography. Skip nested outlines and heavy shadows. Use stronger contrast for input edges and a distinct keyboard focus ring outside the control.
+
+## Layout and live calls
+
+- Use Geist, Lucide icons and a collapsible sidebar. Reserve deep indigo for primary actions and selection, emerald for connected or successful states. Pair color with text or an icon.
+- Align durations and costs with tabular numerals. Keep the call state, timer and relevant controls visible as the transcript grows. Separate ending a call from muting it.
+- Drive waveforms from real audio. Stop them when disconnected and respect reduced motion. Provide a readable status even without animation.
+- Check both themes, narrow screens and keyboard navigation. Test long Kannada and Marathi labels, microphone denial, muted audio and reconnection. Confirm focus remains visible and thin dividers stay single at shared edges.
