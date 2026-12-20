@@ -1,0 +1,1 @@
+"""MyMane Voice applications."""

@@ -1,0 +1,92 @@
+export type Line = { role: "user" | "assistant"; text: string; time: number };
+export type Usage = {
+  input: number;
+  output: number;
+  characters: number;
+  audio: number;
+};
+type Rates = Record<
+  "ROOM_MIN" | "STT_MIN" | "TTS_1K" | "INPUT_1M" | "OUTPUT_1M",
+  number
+>;
+export type Status = {
+  provider: string;
+  model: string;
+  missing: string[];
+  rates: Rates | null;
+};
+export type EventData = Partial<Line> & {
+  usage?: Usage;
+  latency?: number;
+  ttft?: number;
+  error?: boolean;
+  ready?: boolean;
+};
+export function cost(u: Usage, seconds: number, r: Rates) {
+  return (
+    (seconds * r.ROOM_MIN + u.audio * r.STT_MIN) / 60 +
+    (u.characters * r.TTS_1K) / 1000 +
+    (u.input * r.INPUT_1M + u.output * r.OUTPUT_1M) / 1e6
+  );
+}
+export function clock(seconds: number) {
+  return [Math.floor(seconds / 60), seconds % 60]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
+}
+export const scenarios = [
+  {
+    name: "Rental enquiry",
+    lang: "English",
+    code: "en-IN",
+    detail: "Find a 2BHK in Tilakwadi under ₹18,000.",
+    lines: [
+      "Namaskara! I’m Ananya, MyMane’s AI assistant. How can I help you today?",
+      "I'm looking for a two bedroom flat in Tilakwadi.",
+      "Sure. What monthly rent would you be comfortable with?",
+      "Up to eighteen thousand rupees.",
+      "I found one match in Tilakwadi for seventeen thousand five hundred rupees a month. Would you like to visit?",
+      "Could I come tomorrow?",
+      "There are no open slots tomorrow. I can take a callback request for the team.",
+    ],
+  },
+  {
+    name: "Budget mismatch",
+    lang: "Marathi",
+    code: "mr-IN",
+    detail: "Check for rentals below the available price.",
+    lines: [
+      "नमस्कार! मी अनन्या, मायमानेची एआय सहाय्यक. मी कशी मदत करू?",
+      "टिळकवाडीत दोन बेडरूमचा फ्लॅट हवा आहे.",
+      "तुमचं महिन्याचं बजेट किती आहे?",
+      "सोळा हजार रुपयांपर्यंत.",
+      "या बजेटमध्ये सध्या फ्लॅट उपलब्ध नाही. दुसरा परिसर चालेल का?",
+    ],
+  },
+  {
+    name: "Property sale",
+    lang: "Hindi",
+    code: "hi-IN",
+    detail: "Capture a seller’s ₹70 lakh asking price.",
+    lines: [
+      "नमस्ते! मैं अनन्या, मायमाने की एआई सहायक हूँ। आपकी कैसे मदद करूँ?",
+      "मैं अपना घर बेचना चाहता हूँ।",
+      "आप किस कीमत पर बेचना चाहते हैं?",
+      "सत्तर लाख रुपये।",
+      "ठीक है, आपकी अपेक्षित कीमत सत्तर लाख रुपये है। घर किस इलाके में है?",
+    ],
+  },
+  {
+    name: "Language switch",
+    lang: "Kannada + English",
+    code: "kn-IN",
+    detail: "Switch languages while keeping the original budget.",
+    lines: [
+      "ನಮಸ್ಕಾರ! ನಾನು ಅನನ್ಯಾ, ಮೈಮನೆಯ ಎಐ ಸಹಾಯಕಿ. ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?",
+      "ತಿಳಕವಾಡಿಯಲ್ಲಿ ಎರಡು ಬೆಡ್‌ರೂಮ್ ಮನೆ ಬೇಕು. ಬಜೆಟ್ ಹದಿನೆಂಟು ಸಾವಿರ.",
+      "ತಿಂಗಳಿಗೆ ಹದಿನೇಳು ಸಾವಿರದ ಐನೂರು ರೂಪಾಯಿಗೆ ಒಂದು ಮನೆ ಇದೆ.",
+      "Can we continue in English?",
+      "Of course. The two bedroom rental in Tilakwadi is within your budget.",
+    ],
+  },
+];

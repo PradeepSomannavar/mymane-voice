@@ -42,6 +42,7 @@ These agreements describe the product direction. [Milestones](plan.md) determine
 | 36 | [Dashboard design](../.agents/skills/mymane-dashboard-design/SKILL.md) combines a structured SaaS layout with live voice monitoring | Use thin borders in both themes. Keep call state, elapsed time and employee actions easy to find. |
 | 37 | Use subtly rounded corners alongside 1px borders | Buttons and inputs use 4px, panels 6px and dialogs 8px in both themes. |
 | 38 | Default to Light and offer Dark and System | Save each employee's selection. Follow device theme changes only when System is selected. |
+| 39 | Build the foundation and browser voice playground together | Start with a minimal React client, FastAPI, LiveKit agent, Sarvam speech, configurable model, transcript and metrics. Leave the full dashboard and persistent employee accounts for M2. |
 
 ## Pending choices
 

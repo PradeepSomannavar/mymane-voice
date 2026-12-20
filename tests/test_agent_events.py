@@ -1,0 +1,45 @@
+"""Exercise the worker event contract without starting a provider session."""
+
+import asyncio
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+from apps.agent import main
+
+
+def test_dispatch_and_metrics(monkeypatch):
+    handlers = {}
+    voice = Mock()
+    session = SimpleNamespace(
+        on=lambda event: lambda fn: handlers.setdefault(event, fn),
+        start=AsyncMock(),
+        say=AsyncMock(),
+    )
+    monkeypatch.setattr(main.sarvam, "TTS", lambda: voice)
+    monkeypatch.setattr(main, "make_session", lambda v: session)
+    publish = AsyncMock()
+    room = SimpleNamespace(local_participant=SimpleNamespace(publish_data=publish))
+    ctx = SimpleNamespace(connect=AsyncMock(), room=room, wait_for_participant=AsyncMock())
+
+    async def simulate():
+        await main.entry(ctx)
+        handlers["user_input_transcribed"](SimpleNamespace(is_final=True, language="kn-IN"))
+        item = SimpleNamespace(
+            type="message",
+            role="assistant",
+            text_content="sample",
+            metrics={"e2e_latency": 0.6, "llm_node_ttft": 0.15},
+        )
+        handlers["conversation_item_added"](SimpleNamespace(item=item))
+        handlers["session_usage_updated"](SimpleNamespace(usage=SimpleNamespace(model_usage=[])))
+        await asyncio.sleep(0)
+
+    asyncio.run(simulate())
+    assert session.start.call_args.kwargs["record"] is False
+    voice.update_options.assert_called_once_with(target_language_code="kn-IN")
+    packets = [json.loads(c.args[0]) for c in publish.call_args_list]
+    assert packets[0] == {"ready": True}
+    assert packets[1] == {"role": "assistant", "text": "sample", "latency": 0.6, "ttft": 0.15}
+    assert packets[2]["usage"]["input"] == 0
+    assert all(c.kwargs["topic"] == "trial" for c in publish.call_args_list)

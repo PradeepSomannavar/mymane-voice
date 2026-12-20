@@ -2,7 +2,13 @@
 
 An internal voice receptionist and operations dashboard for [MyMane](https://www.mymane.in/) in Belagavi. Customers call about buying, selling, renting or leasing property. The assistant searches verified inventory and brings in an employee when needed. Humans make all outbound customer calls.
 
-**Status — planning complete for the first experiment.** No application, deployed services, credentials or live test results are included. The next engineering task is an isolated Plivo India → LiveKit → Sarvam trial. Dashboard work follows the trial review.
+**M1 · Local browser playground.** Start with a scripted sample or connect a private LiveKit test project for a live microphone trial. The browser trial uses synthetic data. No production deployment, Plivo connection or live provider result is included.
+
+## Start locally
+
+From the repository root on Windows with Python 3.12, uv, Node 24 and pnpm 9 installed, run `python scripts/playground.py`. Open [the local playground](http://127.0.0.1:8000) and click **Play sample call**. Press Ctrl+C in the server terminal to stop it. The first setup downloads locked dependencies. Use `python scripts/playground.py --serve` to restart an existing build.
+
+See [setup, live mode and tests](docs/playground.md). The browser trial runs without Docker. Keep the unauthenticated API on loopback.
 
 | Start here | What it answers |
 | --- | --- |

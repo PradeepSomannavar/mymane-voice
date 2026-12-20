@@ -1,0 +1,14 @@
+[project]
+name = "mymane-voice"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+ "fastapi>=0.115", "uvicorn[standard]>=0.34", "python-dotenv>=1",
+ "livekit-agents[openai,sarvam,silero]>=1.5,<2", "livekit-api>=1"
+]
+[dependency-groups]
+dev = ["pytest", "httpx", "ruff", "mypy"]
+[tool.pytest.ini_options]
+pythonpath = ["."]
+[tool.ruff]
+line-length = 100
