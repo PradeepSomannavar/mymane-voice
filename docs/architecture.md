@@ -37,6 +37,7 @@ Add these tools as their features enter scope.
 
 ## Python backend
 
+- Exclude Supabase services and SDKs across the stack. Keep employee roles and permissions in dedicated PostgreSQL and enforce them in FastAPI independently of the sign-in method.
 - FastAPI serves HTTP requests. Validate inputs and outputs with Pydantic and publish the OpenAPI schema for client generation. Define dashboard WebSocket event schemas separately in `packages/contracts`.
 - Send authorized dashboard updates over WebSockets. Keep browser call audio on LiveKit WebRTC. The LiveKit Agents Python process handles speech and interruptions independently of the API and background worker.
 - Use SQLAlchemy for PostgreSQL access in the API and worker. Maintain one Alembic migration history in `packages/database`. The agent uses API tools for business data.
