@@ -1,6 +1,6 @@
 # Delivery plan
 
-**Current milestone · M1 readiness.** M0 is complete. Verify Plivo India account readiness and LiveKit Cloud eligibility before T1 of the [India trial](india-trial.md). No live call has been verified.
+**Current milestone · M1 readiness.** M0 is complete. Prepare the [browser model benchmark](model-benchmark.md) while Plivo KYC is pending. Verify Plivo India readiness and LiveKit Cloud eligibility before T1 of the [India trial](india-trial.md). No live call has been verified.
 
 ## M0 · Repository baseline
 

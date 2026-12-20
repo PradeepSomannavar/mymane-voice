@@ -12,7 +12,8 @@ flowchart TB
   carrier <-->|Transfer leg| mobile["Employee mobile"]
   room <-->|Audio tracks| worker["Python LiveKit agent"]
   worker <-->|Speech recognition and synthesis| speech["Sarvam"]
-  worker <-->|Minimal context and tool requests| model["LLM to evaluate"]
+  worker <-->|Minimal context and tool requests| adapter["LLM adapter"]
+  adapter <-->|Streaming| model["One configured model per session"]
   staff -->|Authenticated requests| api["MyMane application API"]
   api -->|Scoped join tokens and call control| room
   worker -->|Validated tool calls| api
@@ -27,6 +28,7 @@ flowchart TB
 ```
 
 - **Media.** Use India-specific SIP routing and verify actual media placement. Check speech, model, recording and storage processing separately. SIP configuration alone does not establish end-to-end residency.
+- **Model selection.** Resolve the provider and model from server configuration at session start. Keep credentials server-side. Normalize streaming, cancellation, tool requests, errors and usage at the adapter boundary. Test changes on new sessions. No automatic provider switching.
 - **Control.** The backend authenticates staff, checks access to the specific call and issues short-lived role-scoped credentials. A monitor cannot publish audio. A takeover changes the active speaker only after employee acceptance.
 - **Business data.** The model proposes actions. Server tools validate inputs, caller verification, permissions and business rules. Property prices come from current structured listings. Document retrieval covers policy and FAQs. No direct model access to SQL, credentials or arbitrary destinations.
 - **Recording.** Compare Plivo recording against LiveKit room recording during M1. Select one authoritative source after testing. Confirm audio coverage when participants leave the room. A direct transfer may end room visibility.

@@ -1,6 +1,6 @@
 # Plivo India × LiveKit trial
 
-**Status — unrun.** First readiness question for the owner — is an India-region Plivo organization already KYC-verified with an available Indian test number? A separate test line protects the existing MyMane number.
+**Status — unrun.** The owner has created a Plivo account. KYC is pending. The India region and test number remain unverified. [Browser tests](model-benchmark.md) can proceed independently and cannot satisfy T1–T7.
 
 ## Preparation
 
