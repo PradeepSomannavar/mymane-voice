@@ -5,6 +5,7 @@
 - Keep the first trial isolated from MyMane production. Use synthetic data. Keep secrets, phone numbers, recordings, transcripts and raw provider traces out of Git and logs.
 - Only humans initiate outbound customer calls. Verify identity before recalling history. Use verified inventory for facts and require confirmed availability for bookings.
 - Enforce access and business rules server-side. Keep provider code behind adapters. Make event processing safe to retry.
+- Follow the [repository layout](docs/architecture.md#repository-layout). Keep apps independently deployable and avoid importing another app's internals.
 - For telephony changes read [voice trial](.agents/skills/mymane-voice-trial/SKILL.md). For AI and data changes read [property workflows](.agents/skills/mymane-property-workflows/SKILL.md).
 - Keep changes focused. Test the success and failure paths affected. Report commands, results, skipped checks and remaining risks. Distinguish simulations from real calls.
 - Update affected docs with the change. Run `git diff --check` and review the staged diff for sensitive data before committing.

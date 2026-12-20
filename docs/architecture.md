@@ -1,6 +1,24 @@
 # Architecture
 
-**Design target, pending [India validation](india-trial.md).** Build one internal application with a separate Python voice worker. The API and background work can share a codebase. Keep live audio independent of dashboard availability. M1 uses test fixtures where the diagram shows full product services.
+**Design target, pending [India validation](india-trial.md).** One internal product uses four independently deployable applications in a single repository. Keep live audio independent of dashboard availability. M1 uses test fixtures where the diagram shows full product services.
+
+## Repository layout
+
+Create each path when it has working code. M1 starts with the voice agent, a minimal browser client and synthetic scenarios.
+
+| Planned path | Responsibility |
+| --- | --- |
+| `apps/web` | Browser test client, then staff dashboard and employee audio controls |
+| `apps/api` | Authentication, authorization, property tools, call control and verified event intake |
+| `apps/agent` | Python LiveKit agent, speech pipeline, model adapters and real-time conversation |
+| `apps/worker` | Background jobs for recording ingestion, summaries, usage and retention |
+| `packages/contracts` | API and event schemas shared across languages |
+| `packages/database` | PostgreSQL schema and migrations for API and worker |
+| `packages/ui` | Reusable browser components |
+| `infrastructure` | Deployment configuration for each application |
+| `tests` | Cross-application scenarios and synthetic fixtures. Keep unit tests with their modules. |
+
+Each app owns its entry point, runtime configuration and build. Share reusable code through packages. Communicate across app boundaries through APIs or events. Keep schema changes compatible with the previous deployment until consumers migrate. Test affected consumers when a shared package changes.
 
 ## 1 · System boundaries
 

@@ -30,6 +30,7 @@ These agreements describe the product direction. [Milestones](plan.md) determine
 | 24 | LiveKit Cloud for the initial India trial | Minimize infrastructure work while testing call quality and routing. Verify plan eligibility and cost before provisioning. Reassess hosting after measurements. |
 | 25 | Plivo account created, KYC pending at discovery | Readiness update only. Track current status in the [India trial](india-trial.md). |
 | 26 | Configurable LLM providers with one active model per session | Compare candidates using the [same scenarios](model-benchmark.md). Keep Sarvam for speech. Automatic failover remains deferred under 21. |
+| 27 | Modular monorepo with independently deployable applications | Keep contracts, code and documentation together. Create each [module](architecture.md#repository-layout) when its first implementation lands. |
 
 ## Pending choices
 
