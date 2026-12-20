@@ -37,6 +37,13 @@ Add these tools as their features enter scope.
 
 ## Employee sign-in
 
+Only administrators can invite an employee or create a pending employee account. Both paths require activation. There is no public registration. An ordinary Google sign-in or password recovery request cannot provision an employee.
+
+1. The administrator assigns the employee email, role and department. Optional email domain restrictions can narrow eligibility.
+2. Send an expiring, single-use activation link to that address. Administrators can revoke or resend it. Resending invalidates the previous link.
+3. The employee uses the link to set a password or sign in with a verified Google address matching the invitation. Activate the employee once and preserve the assigned permissions.
+4. Record account changes and login activity. Support password recovery, deactivation and forced logout on all devices. Deactivation also invalidates pending invitations and active sessions.
+
 M2 offers direct Google OpenID Connect and email/password. Both methods resolve to an internal employee ID. Roles, account status and audit history belong to that employee. An employee can use one method without configuring the other.
 
 Proposed linking rule for review — require an authenticated employee to confirm a second method before linking it. Never merge accounts solely because their email addresses match. Keep enrollment separate from sign-in.

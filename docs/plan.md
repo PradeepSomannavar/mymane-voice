@@ -17,7 +17,8 @@ Maintain a private repository with the [decision register](decisions.md), [archi
 
 | Order | Deliverable | Acceptance check |
 | --- | --- | --- |
-| 1 | Google OpenID Connect and email/password login, basic roles, PostgreSQL and dashboard shell | Test each login method independently. Verify identical permissions for a linked employee, deny disabled accounts on both paths and block unauthorized access to restricted calls and recordings. |
+| 1a | [Administrator onboarding](architecture.md#employee-sign-in), PostgreSQL and basic roles | Test invitations and direct account creation. Reject public registration, mismatched Google identities and expired, revoked, replaced or reused links. |
+| 1b | Google OpenID Connect, email/password and dashboard shell | Test both activation methods and password recovery. Verify equal permissions for linked methods, all-device logout, deactivation and restricted recording access. |
 | 2 | Property editor, import and knowledge | Import sample listings, report invalid rows, avoid duplicates and exclude withdrawn properties. Cite the listing or policy behind each answer internally. |
 | 3 | AI configuration, browser playground and inbound receptionist | Change a greeting, run a simulated conversation and repeat by phone. Search inventory, capture seller leads and preserve context through language changes. |
 | 4 | Customer profiles, lead ownership and human handover | Verify returning callers before recall. Transfer to an available employee or offer a callback task. Repeated events create no duplicate task. |
