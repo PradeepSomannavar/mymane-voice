@@ -8,6 +8,8 @@ Maintain a private repository with the [decision register](decisions.md), [archi
 
 ## M1 · Prove the phone path
 
+**Browser preparation.** Verify the [development environment](architecture.md#development-environment) from a fresh checkout using documented commands and setup checks. Confirm the browser can join and leave a test room with Docker stopped. Record these results separately from the phone trial.
+
 1. Confirm test account readiness. Configure a dedicated India test number, restricted SIP ingress and one isolated LiveKit room per call.
 2. Demonstrate two-way audio before adding Sarvam, an evaluation LLM and synthetic property tools.
 3. Run the [trial matrix](india-trial.md), including recording boundaries and both browser and mobile handoffs. Use a minimal test client.

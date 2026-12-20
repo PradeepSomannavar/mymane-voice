@@ -20,6 +20,16 @@ Create each path when it has working code. M1 starts with the voice agent, a min
 
 Each app owns its entry point, runtime configuration and build. Share reusable code through packages. Communicate across app boundaries through APIs or events. Keep schema changes compatible with the previous deployment until consumers migrate. Test affected consumers when a shared package changes.
 
+## Development environment
+
+| Where | Components | When needed |
+| --- | --- | --- |
+| Developer machine | Vite via pnpm, FastAPI and the Python LiveKit agent via uv | M1 uses a minimal API for scoped room tokens and synthetic property data. Run background workers locally when jobs are introduced. |
+| Docker Compose | PostgreSQL with a local development volume | M2 persistence. Add Redis only if a measured need emerges. |
+| Cloud | LiveKit Cloud rooms, Sarvam speech APIs and the configured evaluation model | Live browser tests. Plivo India joins only for the separate phone trial. |
+
+Keep the browser benchmark runnable without Docker, Plivo or production credentials. Provide one documented set of start, stop and test commands as each component lands. Commit placeholder-only environment templates. Setup checks should identify missing tools and variable names without printing secret values.
+
 ## React frontend
 
 Build `apps/web` with React, Vite and TypeScript using pnpm. For M1, use the LiveKit React SDK for a minimal browser client that can join a test room, show connection and microphone status, mute and disconnect. Obtain scoped tokens from the backend. Keep provider secrets out of the browser bundle.

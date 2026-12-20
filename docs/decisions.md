@@ -36,6 +36,7 @@ These agreements describe the product direction. [Milestones](plan.md) determine
 | 30 | Exclude Supabase from the entire application | Keep dedicated PostgreSQL and FastAPI authorization. |
 | 31 | Offer direct Google OpenID Connect and email/password at the first dashboard release (M2) | Employees can use either supported method. FastAPI applies the same employee permissions to both. |
 | 32 | [Invitation-only onboarding](architecture.md#employee-sign-in) with administrator-created accounts and no public registration | Administrators assign roles and departments. Employees activate their own access using either login method. |
+| 33 | [Hybrid development environment](architecture.md#development-environment) | Run application processes locally, use Docker Compose for data services and connect to LiveKit Cloud and Sarvam. Production hosting remains open. |
 
 ## Pending choices
 
