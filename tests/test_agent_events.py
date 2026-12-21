@@ -16,7 +16,7 @@ def test_dispatch_and_metrics(monkeypatch):
         start=AsyncMock(),
         say=AsyncMock(),
     )
-    monkeypatch.setattr(main.sarvam, "TTS", lambda: voice)
+    monkeypatch.setattr(main.sarvam, "TTS", lambda **kwargs: voice)
     monkeypatch.setattr(main, "make_session", lambda v: session)
     publish = AsyncMock()
     room = SimpleNamespace(local_participant=SimpleNamespace(publish_data=publish))
@@ -43,3 +43,21 @@ def test_dispatch_and_metrics(monkeypatch):
     assert packets[1] == {"role": "assistant", "text": "sample", "latency": 0.6, "ttft": 0.15}
     assert packets[2]["usage"]["input"] == 0
     assert all(c.kwargs["topic"] == "trial" for c in publish.call_args_list)
+
+
+def test_sarvam_single_key(monkeypatch):
+    monkeypatch.setattr(main.config, "PROVIDER", "sarvam")
+    monkeypatch.setattr(main.config, "MODEL", "sarvam-105b-conversations")
+    for key in ("LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"):
+        monkeypatch.setenv(key, "test")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
+    assert main.config.missing() == ["SARVAM_API_KEY"]
+    monkeypatch.setenv("SARVAM_API_KEY", "test")
+    assert not main.config.missing()
+    constructor = Mock()
+    monkeypatch.setattr(main.sarvam, "LLM", constructor)
+    assert main.model() is constructor.return_value
+    constructor.assert_called_once_with(
+        model="sarvam-105b-conversations", base_url="https://api.sarvam.ai/v2"
+    )

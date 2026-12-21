@@ -1,6 +1,6 @@
 # Delivery plan
 
-**Current milestone · M1 browser trial.** The [playground](playground.md) is ready for local samples. Run the [browser model benchmark](model-benchmark.md) with credentials when available. Verify Plivo India readiness and LiveKit Cloud eligibility before T1 of the [India trial](india-trial.md). No live call has been verified.
+**Current milestone · M1 browser trial.** The [playground](playground.md) is ready for local samples. Run the [browser model benchmark](model-benchmark.md) with credentials when available. Verify Plivo India readiness and LiveKit Cloud eligibility before T1 of the [India trial](india-trial.md). A synthetic Chrome microphone enquiry passed with local LiveKit and live Sarvam services. Physical microphone and phone calls remain unverified.
 
 ## M0 · Repository baseline
 

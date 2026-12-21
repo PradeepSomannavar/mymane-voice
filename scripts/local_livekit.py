@@ -1,6 +1,7 @@
 """Launch the native LiveKit SFU for local development with per-run credentials."""
 
 import hashlib
+import ipaddress
 import json
 import os
 import secrets
@@ -41,6 +42,17 @@ def binary():
     return str((folder / "livekit-server.exe").resolve())
 
 
+def media_ips(address):
+    if not address:
+        return {"node_ip": "127.0.0.1", "ips": {"includes": ["127.0.0.1/32"]}}
+    ip = ipaddress.IPv4Address(address)
+    if not any(
+        ip in ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+    ):
+        raise ValueError("Use the private IPv4 address of a local virtual adapter")
+    return {"ips": {"includes": ["127.0.0.1/32", f"{ip}/32"]}}
+
+
 def start(env):
     exe = binary()
     key = "trial" + secrets.token_hex(6)
@@ -49,10 +61,9 @@ def start(env):
         "port": 7880,
         "bind_addresses": ["127.0.0.1"],
         "rtc": {
-            "node_ip": "127.0.0.1",
+            **media_ips(env.get("MYMANE_MEDIA_IP")),
             "use_external_ip": False,
             "enable_loopback_candidate": True,
-            "ips": {"includes": ["127.0.0.1/32"]},
             "tcp_port": 0,
             "udp_port": 7882,
         },
