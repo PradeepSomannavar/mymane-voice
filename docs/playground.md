@@ -36,6 +36,12 @@ Start in Kannada and give a budget in English. Expect Kannada until a direct req
 2. Restart the local playground with the same environment, use a synthetic enquiry, and check all four languages. Unset the override to go back to the checked-in profile. Running workers retain their loaded revision until restarted.
 3. Review the JSON diff and test results on a feature branch. Publish through a reviewed merge and worker restart. For rollback, restore a known-good profile from Git in a new review and restart after validation. Keep tool permissions and inventory checks in code.
 
+### Kannada delivery
+
+The live greeting uses ಮೈ ಮನೆ ಟೀಮ್ ಇಂದ and speaks ಟೀಮ್ ಇಂದ as ಟೀಮಿಂದ. The profile's `kannada_style` guides Kannada turns. Text can reach the speech tokenizer before the next sentence finishes. Currency, decimal values and multiword pronunciations stay together.
+
+The agent publishes a separate LiveKit office track. The worker boosts the quiet bundled clip by 18 dB before applying the profile's `office_volume` multiplier of 0.18. Set this to 0 to disable ambience. The clip differs from Samvaad's Quiet office. Check both tracks on headphones, particularly during pauses and interruptions. Sample calls use browser speech synthesis and omit the live mix.
+
 ### What to listen for
 
 - Chaitra Conversational uses Bulbul v4 Flash at 1.05× with pitch 0, loudness 1 and speech temperature 0.65. All four pace settings match. Caller cues still adapt wording. Use the API persona name from the installed Sarvam catalog, not a dashboard UUID.

@@ -361,3 +361,28 @@ def spoken(text: str, lang: str) -> str:
             flags=re.IGNORECASE,
         )
     return text
+
+
+# Give the SDK's sentence tokenizer lookahead without waiting for another full sentence.
+# Hold incomplete numeric expressions and multiword dictionary entries together.
+BOUNDARY = re.compile(r"[!?।\n]|(?<!\bRs)(?<!\bsq)\.(?=\s)|,(?=\s)", re.IGNORECASE)
+PROTECTED = re.compile(r"₹|\d|\b(?:INR|Rs)\b", re.IGNORECASE)
+
+
+async def speech_chunks(text, lang):
+    pending = ""
+    prefixes = tuple(key.casefold().split()[0] for key in PROFILE.pronunciations if " " in key)
+    async for chunk in text:
+        pending += chunk
+        while match := BOUNDARY.search(pending):
+            phrase, pending = pending[: match.end()], pending[match.end() :]
+            yield spoken(phrase, lang)
+        if len(pending) < 12 or PROTECTED.search(pending):
+            continue
+        # The last word may be an unfinished model token.
+        first, sep, last = pending.rpartition(" ")
+        if sep and first.strip() and first.split()[-1].casefold() not in prefixes:
+            yield spoken(first + sep, lang)
+            pending = last
+    if pending:
+        yield spoken(pending, lang)
