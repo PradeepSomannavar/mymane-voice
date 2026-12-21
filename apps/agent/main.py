@@ -25,6 +25,8 @@ async def rentals(locality: str, bedrooms: int, monthly_inr: int) -> str:
 
 
 def model():
+    if config.PROVIDER == "sarvam":
+        return sarvam.LLM(model=config.MODEL, base_url="https://api.sarvam.ai/v2")
     if config.PROVIDER == "openai":
         return openai.LLM(model=config.MODEL)
     return openai.LLM(
@@ -55,7 +57,7 @@ def usage(items):
 async def entry(ctx: JobContext):
     await ctx.connect()
     await ctx.wait_for_participant()
-    voice = sarvam.TTS()
+    voice = sarvam.TTS(speaker="priya")
     session = make_session(voice)
     pending = set()
 

@@ -37,6 +37,7 @@ def main():
     parser.add_argument(
         "--cloud", action="store_true", help="Use an explicitly configured LiveKit Cloud project"
     )
+    parser.add_argument("--port", type=int, choices=(8000, 5173), default=8000)
     args = parser.parse_args()
     os.chdir(Path(__file__).resolve().parents[1])
     python = Path(".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
@@ -70,7 +71,7 @@ def main():
                     "--host",
                     "127.0.0.1",
                     "--port",
-                    "8000",
+                    str(args.port),
                     "--no-access-log",
                 ],
                 env=env,

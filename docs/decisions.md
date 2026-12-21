@@ -44,11 +44,12 @@ These agreements describe the product direction. [Milestones](plan.md) determine
 | 38 | Default to Light and offer Dark and System | Save each employee's selection. Follow device theme changes only when System is selected. |
 | 39 | Build the foundation and browser voice playground together | Start with a minimal React client, FastAPI, LiveKit agent, Sarvam speech, configurable model, transcript and metrics. Leave the full dashboard and persistent employee accounts for M2. |
 | 40 | Use local LiveKit for browser development | Supersedes the cloud default in 24 and 33 for this stage. Defer cloud signup and revisit India routing before phone tests. |
+| 41 | Default to Sarvam Conversations for the browser trial | Reuse the speech key for the LLM and test tool calling with one provider. Keep production selection open. |
 
 ## Pending choices
 
 - Confirm Plivo region, KYC completion, number availability, LiveKit region options and test budget.
-- Select the LLM based on multilingual accuracy, tool reliability, latency, processing location and cost. Sarvam speech is agreed separately.
+- Select the production LLM based on multilingual accuracy, tool reliability, latency, processing location and cost. Sarvam speech is agreed separately.
 - S3 Mumbai remains a storage candidate. Application and worker hosting, job queue, recording source and WhatsApp provider remain open. Add Redis only for a measured need.
 - Confirm disclosure, consent and refusal handling, verification method, recording permissions, transcript and summary retention, backup expiry and provider deletion before real customer use. Only audio has an agreed 90-day default.
 - Confirm greeting, voice, office hours, staff destinations and inventory freshness rules. Ananya is a suggested persona.

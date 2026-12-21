@@ -6,8 +6,10 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
 AGENT = "mymane-trial"
-PROVIDER = os.getenv("LLM_PROVIDER", "openai")
-MODEL = os.getenv("LLM_MODEL", "gpt-4o-mini")
+PROVIDER = os.getenv("LLM_PROVIDER", "sarvam")
+MODEL = os.getenv("LLM_MODEL") or (
+    "sarvam-105b-conversations" if PROVIDER == "sarvam" else "gpt-4o-mini"
+)
 RATES = ("ROOM_MIN", "STT_MIN", "TTS_1K", "INPUT_1M", "OUTPUT_1M")
 
 
@@ -17,7 +19,7 @@ def missing():
         keys.append("OPENAI_API_KEY")
     elif PROVIDER == "compatible":
         keys.extend(["LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL"])
-    else:
+    elif PROVIDER != "sarvam":
         return ["LLM_PROVIDER"]
     return [key for key in keys if not os.getenv(key, "").strip()]
 
