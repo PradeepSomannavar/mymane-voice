@@ -4,7 +4,8 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from apps.agent.main import search, usage
+from apps.agent.main import usage
+from apps.agent.trial import search
 from apps.api import main
 
 client = TestClient(main.app, base_url="http://127.0.0.1:8000")

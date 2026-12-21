@@ -51,6 +51,10 @@ The agent publishes a separate LiveKit office track. The worker boosts the quiet
 - After 6 and 12 seconds of cumulative silence expect check-ins. At 25 seconds expect a goodbye and a normal disconnect. Prompt playback adds time. A request to wait defers the first check to 60 seconds. Speaking cancels the pending schedule. The browser's five-minute cap still applies.
 - The model stream can give brief localized progress prompts at 2 and 5 seconds before useful output, once each per turn. The current rental lookup is synchronous and local. A future remote search needs its own timeout and progress handling.
 
+## Simulated actions
+
+During a live microphone trial the transcript labels tool outcomes **Simulation**. The rental fixture excludes withdrawn R2. Seller asking prices are normalized to full rupees. Visit checks cannot reserve a slot. Explicit handover and callback requests create at most one in-memory marker per kind per call. The worker never dials, transfers, publishes a listing or writes to the CRM. Markers expire with the worker session. The browser keeps the display labels alongside the transcript in tab memory. See the [benchmark](model-benchmark.md) for the synthetic scripts and limitations.
+
 ## Measurement boundaries
 
 The SDK reports response latency and model time to first token on completed assistant turns when available. Browser playback delay is not independently measured. Elapsed time starts at button press. INR estimates require all five optional rates and reported usage. The estimate adds elapsed room minutes, transcribed minutes, synthesized characters per thousand and model input and output tokens per million. Missing or delayed usage can understate cost. Excludes Plivo, taxes and provider rounding. Reconcile against invoices before comparing costs.

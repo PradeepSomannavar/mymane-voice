@@ -1,4 +1,8 @@
-export type Line = { role: "user" | "assistant"; text: string; time: number };
+export type Line = {
+  role: "user" | "assistant" | "trial";
+  text: string;
+  time: number;
+};
 export type Usage = {
   input: number;
   output: number;
