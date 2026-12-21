@@ -11,7 +11,7 @@ import check_docs
 
 
 def run(*args):
-    result = subprocess.run(args)
+    result = subprocess.run(args, check=False)
     if result.returncode:
         raise SystemExit(result.returncode)
 
@@ -45,6 +45,34 @@ def main():
             run(tool("actionlint"), *files)
     mode = [] if review else ["--pre-commit", "--staged"]
     run(tool("gitleaks"), "git", "--redact", "--no-banner", *mode, ".")
+    if review:
+        changed = subprocess.check_output(
+            ["git", "diff", "--name-only", "origin/main...HEAD"], text=True
+        ).splitlines()
+        if any(p.startswith(("apps/web/", "packages/", "pnpm-", "package.json")) for p in changed):
+            run(tool("pnpm"), "--filter", "web", "check")
+            run(tool("pnpm"), "build")
+        if any(
+            p.startswith(
+                (
+                    "apps/api/",
+                    "apps/agent/",
+                    "packages/",
+                    "tests/",
+                    "apps/config.py",
+                    "scripts/playground.py",
+                    "pyproject.toml",
+                    "uv.lock",
+                )
+            )
+            for p in changed
+        ):
+            uv = tool("uv")
+            targets = ["apps", "tests", "scripts/playground.py"]
+            run(uv, "run", "--locked", "ruff", "check", *targets)
+            run(uv, "run", "--locked", "ruff", "format", "--check", *targets)
+            run(uv, "run", "--locked", "mypy", "apps", "--ignore-missing-imports")
+            run(uv, "run", "--locked", "pytest", "-q")
     print("Local checks passed.")
 
 

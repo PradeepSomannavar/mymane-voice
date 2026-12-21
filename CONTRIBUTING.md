@@ -13,6 +13,6 @@ For a new clone, install Python 3.10+, Gitleaks 8.30.1 and actionlint 1.7.12. Pu
 - Before committing, the hook runs `python scripts/check_local.py` on the staged snapshot. It checks whitespace, Markdown links, workflow syntax and staged secrets.
 - Before merging, run `python scripts/check_local.py --review` from a clean checkout of the PR head after fetching `origin/main`. This also checks the branch diff and scans Git history. Record results and the reviewed commit in the PR. Repeat after changes.
 
-Add application checks with the first runnable code for each path. Run Python lint, formatting, type checks and pytest for affected Python modules. Run frontend lint, formatting, TypeScript checks, Vitest and a Vite build for web changes. Exercise affected browser journeys with Playwright. Include downstream consumers of shared packages and lockfiles. Keep the overall check running even if all app jobs are skipped.
+Review mode runs Python lint, formatting, type checks and pytest for backend changes. Web changes trigger lint, formatting, TypeScript checks, Vitest and a Vite build. Set up [the playground](docs/playground.md) first and exercise affected browser journeys with Playwright against the running server.
 
 Use synthetic fixtures in CI. Real provider calls belong in the separate [India trial](docs/india-trial.md).

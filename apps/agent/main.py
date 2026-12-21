@@ -1,0 +1,117 @@
+"""Run with python -m apps.agent.main start after configuring the test project."""
+
+import asyncio
+import json
+import os
+
+from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli, function_tool
+from livekit.plugins import openai, sarvam, silero
+
+from apps import config
+
+server = AgentServer()
+
+
+def search(locality: str, bedrooms: int, budget: int) -> str:
+    if locality.strip().lower() == "tilakwadi" and bedrooms == 2 and budget >= 17500:
+        return "R1, Tilakwadi, 2 BHK, monthly rent INR 17500. No visit slots."
+    return "No active match. Ask which preference can change."
+
+
+@function_tool
+async def rentals(locality: str, bedrooms: int, monthly_inr: int) -> str:
+    """Look up active rentals using the locality, bedroom count and maximum rent in rupees."""
+    return search(locality, bedrooms, monthly_inr)
+
+
+def model():
+    if config.PROVIDER == "openai":
+        return openai.LLM(model=config.MODEL)
+    return openai.LLM(
+        model=config.MODEL, base_url=os.environ["LLM_BASE_URL"], api_key=os.environ["LLM_API_KEY"]
+    )
+
+
+def make_session(voice: sarvam.TTS):
+    return AgentSession(
+        stt=sarvam.STT(language="unknown"), tts=voice, vad=silero.VAD.load(), llm=model()
+    )
+
+
+def usage(items):
+    counts = {"input": 0, "output": 0, "characters": 0, "audio": 0.0}
+    for item in items:
+        if item.type == "llm_usage":
+            counts["input"] += item.input_tokens
+            counts["output"] += item.output_tokens
+        elif item.type == "stt_usage":
+            counts["audio"] += item.audio_duration
+        elif item.type == "tts_usage":
+            counts["characters"] += item.characters_count
+    return counts
+
+
+@server.rtc_session(agent_name=config.AGENT)
+async def entry(ctx: JobContext):
+    await ctx.connect()
+    await ctx.wait_for_participant()
+    voice = sarvam.TTS()
+    session = make_session(voice)
+    pending = set()
+
+    def send(**fields):
+        task = asyncio.create_task(
+            ctx.room.local_participant.publish_data(
+                json.dumps(fields), topic="trial", reliable=True
+            )
+        )
+        pending.add(task)
+        task.add_done_callback(pending.discard)
+
+    @session.on("user_input_transcribed")
+    def language(ev):
+        if ev.is_final and ev.language:
+            lang = str(ev.language).split("-")[0].lower()
+            if lang in ("en", "kn", "hi", "mr"):
+                voice.update_options(target_language_code=lang + "-IN")
+
+    @session.on("conversation_item_added")
+    def message(ev):
+        item = ev.item
+        if item.type == "message" and item.role in ("user", "assistant") and item.text_content:
+            metrics = item.metrics or {}
+            send(
+                role=item.role,
+                text=item.text_content,
+                latency=metrics.get("e2e_latency"),
+                ttft=metrics.get("llm_node_ttft"),
+            )
+
+    @session.on("session_usage_updated")
+    def updated(ev):
+        send(usage=usage(ev.usage.model_usage))
+
+    @session.on("error")
+    def failure(ev):
+        if not ev.error.recoverable:
+            send(error=True)
+
+    assistant = Agent(
+        instructions="""You are Ananya, MyMane's AI receptionist in a private simulation.
+    Answer in the caller's language: English, Kannada, Hindi or Marathi. Switch naturally.
+    Use short spoken sentences and ask one question at a time. No markdown.
+    Ask renters for locality, bedrooms and monthly budget, then call rentals before giving any facts.
+    Use only returned listings. No visits are available. For sellers collect asking price.
+    Never promise discounts, legal advice, availability outside the tool, callbacks, bookings or transfers.
+    Explain human assistance is simulated. Do not request personal information.""",
+        tools=[rentals],
+    )
+    await session.start(agent=assistant, room=ctx.room, record=False)
+    send(ready=True)
+    await session.say("Namaskara! I'm Ananya, MyMane's AI assistant. How can I help you today?")
+
+
+if __name__ == "__main__":
+    if config.missing():
+        raise SystemExit("Configure " + ", ".join(config.missing()))
+    cli.run_app(server)
