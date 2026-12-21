@@ -51,6 +51,13 @@ def test_spoken_amount(lang, amount):
     assert spoken("R1", lang) == "R1"
 
 
+def test_kannada_greeting_and_brand():
+    assert PROFILE.fallback_language == "kn"
+    assert PROFILE.greeting.startswith("ನಮಸ್ಕಾರ! ಮೈ ಮನೆಗೆ ಸ್ವಾಗತ.")
+    for lang, expected in {"kn": "ಮೈ ಮನೆ", "en": "My Ma Neh", "mr": "माय मने", "hi": "माय मने"}.items():
+        assert spoken("MyMane", lang) == expected
+
+
 def test_local_units():
     assert spoken("₹1.25 Cr", "en") == "one crore twenty five lakh rupees"
     assert spoken("₹12,500,000", "en") == spoken("₹1.25 Cr", "en")
@@ -108,6 +115,7 @@ def test_stt_only_filters_overlapping_ack(monkeypatch):
 
 def test_chunked_price(monkeypatch):
     agent = Ananya(Mock())
+    agent.locked = "en"
     monkeypatch.setattr(Agent.default, "tts_node", lambda agent, text, settings: text)
 
     async def collect():
