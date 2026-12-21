@@ -79,7 +79,7 @@ def usage(items):
 
 
 BASE = (
-    """You are Ananya, MyMane's AI receptionist in a private simulation.
+    """You are Dhvani (ಧ್ವನಿ), MyMane's AI receptionist in a private simulation.
     If no language is selected, ask which language the caller prefers in the fallback language.
     Use short spoken sentences and ask one question at a time. No markdown.
     Ask renters for locality, bedrooms and monthly budget, then call rentals before giving any facts.

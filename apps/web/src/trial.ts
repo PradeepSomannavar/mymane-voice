@@ -43,7 +43,7 @@ export const scenarios = [
     code: "en-IN",
     detail: "Find a 2BHK in Tilakwadi under ₹18,000.",
     lines: [
-      "Namaskara! I’m Ananya, MyMane’s AI assistant. How can I help you today?",
+      "Hello, I’m Dhvani from the My Ma Neh team. How can I help you?",
       "I'm looking for a two bedroom flat in Tilakwadi.",
       "Sure. What monthly rent would you be comfortable with?",
       "Up to eighteen thousand rupees.",
@@ -58,7 +58,7 @@ export const scenarios = [
     code: "mr-IN",
     detail: "Check for rentals below the available price.",
     lines: [
-      "नमस्कार! मी अनन्या, मायमानेची एआय सहाय्यक. मी कशी मदत करू?",
+      "नमस्कार, मी माय मने टीममधून ध्वनी बोलतेय. मी तुमची कशी मदत करू?",
       "टिळकवाडीत दोन बेडरूमचा फ्लॅट हवा आहे.",
       "तुमचं महिन्याचं बजेट किती आहे?",
       "सोळा हजार रुपयांपर्यंत.",
@@ -71,7 +71,7 @@ export const scenarios = [
     code: "hi-IN",
     detail: "Capture a seller’s ₹70 lakh asking price.",
     lines: [
-      "नमस्ते! मैं अनन्या, मायमाने की एआई सहायक हूँ। आपकी कैसे मदद करूँ?",
+      "नमस्ते, मैं माय मने की टीम से ध्वनि बोल रही हूँ। आपकी कैसे मदद करूँ?",
       "मैं अपना घर बेचना चाहता हूँ।",
       "आप किस कीमत पर बेचना चाहते हैं?",
       "सत्तर लाख रुपये।",
@@ -84,7 +84,7 @@ export const scenarios = [
     code: "kn-IN",
     detail: "Switch languages while keeping the original budget.",
     lines: [
-      "ನಮಸ್ಕಾರ, ಮೈ ಮನೆಗೆ ಸ್ವಾಗತ. ಹೇಳಿ, ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?",
+      "ಹಲೋ, ಮೈ ಮನೆ ತಂಡದಿಂದ ಧ್ವನಿ ಮಾತಾಡ್ತಿದ್ದೀನಿ. ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?",
       "ತಿಳಕವಾಡಿಯಲ್ಲಿ ಎರಡು ಬೆಡ್‌ರೂಮ್ ಮನೆ ಬೇಕು. ಬಜೆಟ್ ಹದಿನೆಂಟು ಸಾವಿರ.",
       "ತಿಂಗಳಿಗೆ ಹದಿನೇಳು ಸಾವಿರದ ಐನೂರು ರೂಪಾಯಿಗೆ ಒಂದು ಮನೆ ಇದೆ.",
       "Can we continue in English?",
