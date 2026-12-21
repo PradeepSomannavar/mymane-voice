@@ -43,6 +43,7 @@ These agreements describe the product direction. [Milestones](plan.md) determine
 | 37 | Use subtly rounded corners alongside 1px borders | Buttons and inputs use 4px, panels 6px and dialogs 8px in both themes. |
 | 38 | Default to Light and offer Dark and System | Save each employee's selection. Follow device theme changes only when System is selected. |
 | 39 | Build the foundation and browser voice playground together | Start with a minimal React client, FastAPI, LiveKit agent, Sarvam speech, configurable model, transcript and metrics. Leave the full dashboard and persistent employee accounts for M2. |
+| 40 | Use local LiveKit for browser development | Supersedes the cloud default in 24 and 33 for this stage. Defer cloud signup and revisit India routing before phone tests. |
 
 ## Pending choices
 

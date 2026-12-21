@@ -26,7 +26,8 @@ Each app owns its entry point, runtime configuration and build. Share reusable c
 | --- | --- | --- |
 | Developer machine | Vite via pnpm, FastAPI and the Python LiveKit agent via uv | M1 uses a minimal API for scoped room tokens and synthetic property data. Run background workers locally when jobs are introduced. |
 | Docker Compose | PostgreSQL with a local development volume | M2 persistence. Add Redis only if a measured need emerges. |
-| Cloud | LiveKit Cloud rooms, Sarvam speech APIs and the configured evaluation model | Live browser tests. Plivo India joins only for the separate phone trial. |
+| Local LiveKit | Native server bound to 127.0.0.1 with temporary credentials | Browser room diagnostics and optional AI conversations |
+| External services | Sarvam speech APIs and the configured evaluation model | Live AI mode only. Revisit LiveKit hosting and Plivo India routing for the separate phone trial. |
 
 Keep the browser benchmark runnable without Docker, Plivo or production credentials. Provide one documented set of start, stop and test commands as each component lands. Commit placeholder-only environment templates. Setup checks should identify missing tools and variable names without printing secret values.
 
@@ -71,7 +72,7 @@ Proposed linking rule for review — require an authenticated employee to confir
 ```mermaid
 flowchart TB
   caller["Caller in India"] <-->|Phone audio| carrier["Plivo India"]
-  carrier <-->|India SIP trunk| room["LiveKit Cloud India room per call"]
+  carrier <-->|Future India SIP trunk| room["LiveKit room per call"]
   staff["Employee browser · React and TypeScript"] <-->|WebRTC| room
   carrier <-->|Transfer leg| mobile["Employee mobile"]
   room <-->|Audio tracks| worker["Python LiveKit agent"]

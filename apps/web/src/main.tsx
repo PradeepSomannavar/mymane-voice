@@ -56,6 +56,21 @@ type HistoryEntry = {
   duration: number;
 };
 function App() {
+  const [probe, setProbe] = useState("");
+  async function checkLocalAudio() {
+    setProbe("Testing…");
+    try {
+      const { testLocalAudio } = await import("./room");
+      await testLocalAudio();
+      setProbe("Passed · Audio received in both directions.");
+    } catch (err) {
+      setProbe(
+        err instanceof Error && err.name === "LocalAudioError"
+          ? `Could not verify audio · ${err.message}`
+          : "Could not verify audio. Check the local LiveKit server and retry.",
+      );
+    }
+  }
   const [theme, setTheme] = useState(
     localStorage.getItem("trial-theme") || "Light",
   );
@@ -703,19 +718,43 @@ function App() {
               ))}
             {panel === "Connections" && (
               <>
+                {status?.local && (
+                  <>
+                    <h4>Local LiveKit</h4>
+                    <p>
+                      Send a silent test between two browser participants. No
+                      microphone, AI keys or cloud account needed.
+                    </p>
+                    <button
+                      className="secondary"
+                      onClick={checkLocalAudio}
+                      disabled={probe === "Testing…" || running}
+                    >
+                      Test local audio
+                    </button>
+                    <b role="status">{probe}</b>
+                  </>
+                )}
+                <h4>AI conversation</h4>
                 <p>
                   {!status
                     ? "Start the local FastAPI server."
                     : canLive
-                      ? "Provider settings are present. Run the voice worker before joining."
-                      : "Add these missing settings to the private .env file and restart the API and worker."}
+                      ? status.local
+                        ? "Provider settings are present. This check does not confirm the worker is running—restart with python scripts/playground.py --serve --agent before joining."
+                        : "Provider settings are present. This check does not confirm the worker is running—start uv run --locked python -m apps.agent.main start before joining."
+                      : status.local
+                        ? "Add these missing settings to the private .env file and restart with python scripts/playground.py --serve --agent."
+                        : "Add these missing settings to the private .env file and restart the API and worker."}
                 </p>
                 {status?.missing.map((k) => (
                   <code key={k}>{k}</code>
                 ))}
                 <p>
-                  Live calls use LiveKit Cloud, Sarvam and the selected model.
-                  They may incur charges. Use fictional details only.
+                  Live calls use{" "}
+                  {status?.local ? "local LiveKit" : "LiveKit Cloud"}, Sarvam
+                  and the selected model. They may incur charges. Use fictional
+                  details only.
                 </p>
                 <button className="primary" onClick={refresh}>
                   Check again
@@ -732,9 +771,11 @@ function App() {
                 </p>
                 <h4>Live mic</h4>
                 <p>
-                  Connect your providers and start the local worker. Try asking
-                  for a 2BHK in Tilakwadi under ₹18,000. Speech and replies use
-                  external services.
+                  Connect your providers and restart with{" "}
+                  <code>python scripts/playground.py --serve --agent</code> so
+                  the voice worker joins the room. Try asking for a 2BHK in
+                  Tilakwadi under ₹18,000. Speech and replies use external
+                  services.
                 </p>
                 <h4>Measurements</h4>
                 <p>
