@@ -776,6 +776,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "livekit-agents", extra = ["openai", "sarvam", "silero"] },
     { name = "livekit-api" },
+    { name = "numpy" },
     { name = "python-dotenv" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -793,6 +794,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "livekit-agents", extras = ["openai", "sarvam", "silero"], specifier = ">=1.5,<2" },
     { name = "livekit-api", specifier = ">=1" },
+    { name = "numpy", specifier = ">=2,<3" },
     { name = "python-dotenv", specifier = ">=1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.34" },
 ]

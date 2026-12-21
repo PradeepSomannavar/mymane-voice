@@ -2,19 +2,33 @@
 
 import asyncio
 import json
+import logging
 import os
-import re
 import time
 from contextlib import aclosing
 
-from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli, function_tool
+import numpy as np
+from livekit import rtc
+from livekit.agents import (
+    Agent,
+    AgentServer,
+    AgentSession,
+    AudioConfig,
+    BackgroundAudioPlayer,
+    BuiltinAudioClip,
+    JobContext,
+    cli,
+    function_tool,
+)
+from livekit.agents.utils.audio import audio_frames_from_file
 from livekit.plugins import openai, sarvam, silero
+from livekit.rtc.participant import PublishTrackError
 
 from apps import config
 from apps.agent.behavior import ACK, Silence, T, V, clean, delivery, endpoint, with_progress
 from apps.agent.language import NAMES, requested
 from apps.agent.profile import PROFILE
-from apps.agent.pronounce import spoken
+from apps.agent.pronounce import speech_chunks
 
 server = AgentServer(host="127.0.0.1", num_idle_processes=1)
 
@@ -133,18 +147,7 @@ class Ananya(Agent):
     async def tts_node(self, text, model_settings):
         lang = self.locked or PROFILE.fallback_language
 
-        async def normalized():
-            # Hold partial amounts and multiword names across model token boundaries.
-            pending = ""
-            async for chunk in text:
-                pending += chunk
-                while match := re.search(r"[!?।\n]|(?<!sq)\.(?=\s)", pending, re.IGNORECASE):
-                    sentence, pending = pending[: match.end()], pending[match.end() :]
-                    yield spoken(sentence, lang)
-            if pending:
-                yield spoken(pending, lang)
-
-        async for frame in Agent.default.tts_node(self, normalized(), model_settings):
+        async for frame in Agent.default.tts_node(self, speech_chunks(text, lang), model_settings):
             yield frame
 
     async def on_user_turn_completed(self, turn_ctx, new_message):
@@ -166,6 +169,8 @@ class Ananya(Agent):
                 "Keep proper names accurate. Only the selected language controls replies, "
                 "regardless of the language of previous messages or the latest enquiry."
             )
+        if target == "kn":
+            instructions += "\n" + PROFILE.kannada_style
         if self.instructions != instructions:
             await self.update_instructions(instructions)
         # LiveKit snapshots the current turn before invoking this hook.
@@ -178,6 +183,23 @@ class Ananya(Agent):
         self.locked = target
 
 
+async def office_bed():
+    # The bundled clip measures about -55 dBFS RMS. Bring it to -37 dBFS
+    # before applying the profile's 18% mix, targeting about -52 dBFS.
+    path = BuiltinAudioClip.OFFICE_AMBIENCE.path()
+    while True:
+        async with aclosing(audio_frames_from_file(path)) as frames:
+            async for frame in frames:
+                samples = np.frombuffer(frame.data, dtype=np.int16)
+                scaled = np.clip(samples.astype(np.int32) * 8, -32768, 32767).astype(np.int16)
+                yield rtc.AudioFrame(
+                    scaled.tobytes(),
+                    frame.sample_rate,
+                    frame.num_channels,
+                    frame.samples_per_channel,
+                )
+
+
 @server.rtc_session(agent_name=config.AGENT)
 async def entry(ctx: JobContext):
     await ctx.connect()
@@ -188,6 +210,7 @@ async def entry(ctx: JobContext):
         loudness=V.loudness if V.model == "bulbul:v4-flash" else None,
         speaker=V.speaker,
         pace=V.pace,
+        min_buffer_size=30,
         temperature=V.temperature,
         target_language_code=PROFILE.fallback_language + "-IN",
     )
@@ -251,6 +274,15 @@ async def entry(ctx: JobContext):
     session.on("agent_state_changed")(idle.changed)
     session.on("close")(idle.close)
     await session.start(agent=assistant, room=ctx.room, record=False)
+    if PROFILE.office_volume:
+        player = BackgroundAudioPlayer(
+            ambient_sound=AudioConfig(office_bed(), volume=PROFILE.office_volume, fade_in=0.4)
+        )
+        ctx.add_shutdown_callback(player.aclose)
+        try:
+            await player.start(room=ctx.room)
+        except (OSError, RuntimeError, PublishTrackError):
+            logging.getLogger(__name__).warning("Office audio unavailable, continuing with speech")
     send(ready=True)
     await session.say(PROFILE.greeting)
 

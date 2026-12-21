@@ -16,12 +16,20 @@ def test_dispatch_and_metrics(monkeypatch):
         start=AsyncMock(),
         say=AsyncMock(),
     )
+    player = Mock(start=AsyncMock(), aclose=AsyncMock())
+    factory = Mock(return_value=player)
+    monkeypatch.setattr(main, "BackgroundAudioPlayer", factory)
     tts = Mock(return_value=voice)
     monkeypatch.setattr(main.sarvam, "TTS", tts)
     monkeypatch.setattr(main, "make_session", lambda v: session)
     publish = AsyncMock()
     room = SimpleNamespace(local_participant=SimpleNamespace(publish_data=publish))
-    ctx = SimpleNamespace(connect=AsyncMock(), room=room, wait_for_participant=AsyncMock())
+    ctx = SimpleNamespace(
+        add_shutdown_callback=Mock(),
+        connect=AsyncMock(),
+        room=room,
+        wait_for_participant=AsyncMock(),
+    )
 
     async def simulate():
         await main.entry(ctx)
@@ -35,7 +43,7 @@ def test_dispatch_and_metrics(monkeypatch):
             SimpleNamespace(items=[]), SimpleNamespace(text_content="My budget is 20000")
         )
         assert agent.locked == "kn"
-        session.say.assert_awaited_once_with("ಹಲೋ, ಮೈ ಮನೆ ತಂಡದಿಂದ ಧ್ವನಿ ಮಾತಾಡ್ತಿದ್ದೀನಿ. ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?")
+        session.say.assert_awaited_once_with("ಹಲೋ, ಮೈ ಮನೆ ಟೀಮ್ ಇಂದ ಧ್ವನಿ ಮಾತಾಡ್ತಿದ್ದೀನಿ. ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?")
         item = SimpleNamespace(
             type="message",
             role="assistant",
@@ -47,10 +55,14 @@ def test_dispatch_and_metrics(monkeypatch):
         await asyncio.sleep(0)
 
     asyncio.run(simulate())
+    player.start.assert_awaited_once_with(room=room)
+    ctx.add_shutdown_callback.assert_called_once_with(player.aclose)
+    assert factory.call_args.kwargs["ambient_sound"].volume == 0.18
     tts.assert_called_once_with(
         model="bulbul:v4-flash",
         speaker="chaitra_kn_conversation",
         pace=1.05,
+        min_buffer_size=30,
         pitch=0.0,
         loudness=1.0,
         temperature=0.65,

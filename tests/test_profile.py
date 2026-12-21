@@ -56,7 +56,7 @@ def test_spoken_amount(lang, amount):
 
 def test_kannada_greeting_and_brand():
     assert PROFILE.fallback_language == "kn"
-    assert PROFILE.greeting.startswith("ಹಲೋ, ಮೈ ಮನೆ ತಂಡದಿಂದ ಧ್ವನಿ")
+    assert PROFILE.greeting.startswith("ಹಲೋ, ಮೈ ಮನೆ ಟೀಮ್ ಇಂದ ಧ್ವನಿ")
     assert "ಎಐ ಸಹಾಯಕಿ" not in PROFILE.greeting
     for lang, expected in {"kn": "ಮೈ ಮನೆ", "en": "My Ma Neh", "mr": "माय मने", "hi": "माय मने"}.items():
         assert spoken("MyMane", lang) == expected
@@ -200,3 +200,50 @@ def test_silence_and_cancellation(monkeypatch):
 def test_chaitra_fixed_speed():
     for text in ("Hello", "Please hurry", "I am confused", "Rent 18000"):
         assert b.delivery(text)[0] == 1.05
+
+
+def test_early_audio_and_safe_boundaries():
+    from apps.agent.pronounce import speech_chunks
+
+    async def run():
+        chunks = []
+
+        async def stream():
+            yield "ನಿಮಗೆ ಯಾವ ಏರಿಯಾದಲ್ಲಿ "
+            assert chunks
+            yield "ಮನೆ ಬೇಕು? "
+            yield "₹17,"
+            yield "500. Sadashiv "
+            yield "Nagar"
+
+        async for chunk in speech_chunks(stream(), "kn"):
+            chunks.append(chunk)
+        assert "".join(chunks) == spoken("ನಿಮಗೆ ಯಾವ ಏರಿಯಾದಲ್ಲಿ ಮನೆ ಬೇಕು? ₹17,500. Sadashiv Nagar", "kn")
+
+    asyncio.run(run())
+
+
+def test_office_audio_decodes():
+    from apps.agent.main import office_bed
+
+    async def run():
+        stream = office_bed()
+        try:
+            frame = await anext(stream)
+            assert frame.sample_rate == 48000 and frame.samples_per_channel > 0
+        finally:
+            await stream.aclose()
+
+    asyncio.run(run())
+
+
+def test_connected_kannada_team():
+    from apps.agent.pronounce import speech_chunks
+
+    async def run():
+        chunks = [
+            s async for s in speech_chunks(pieces("ಹಲೋ, ಮೈ ಮನೆ ಟೀಮ್ ", "ಇಂದ ಧ್ವನಿ ಮಾತಾಡ್ತಿದ್ದೀನಿ."), "kn")
+        ]
+        assert "".join(chunks) == "ಹಲೋ, ಮೈ ಮನೆ ಟೀಮಿಂದ ಧ್ವನಿ ಮಾತಾಡ್ತಿದ್ದೀನಿ."
+
+    asyncio.run(run())

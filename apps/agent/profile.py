@@ -80,6 +80,8 @@ class Profile(Settings):
     version: Literal[1]
     fallback_language: Literal["en", "hi", "kn", "mr"]
     greeting: Text
+    office_volume: float = Field(default=0, ge=0, le=1)
+    kannada_style: str = ""
     personality: Text
     rules: Text
     voice: Voice
