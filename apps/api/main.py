@@ -15,21 +15,21 @@ from apps import config
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 last_call = -100.0
+LOCAL = os.getenv("MYMANE_LOCAL") == "1" and os.getenv("LIVEKIT_URL") == "ws://127.0.0.1:7880"
 
 
 @app.get("/api/status")
 def status():
     return {
         "missing": config.missing(),
+        "local": LOCAL,
         "provider": config.PROVIDER,
         "model": config.MODEL,
         "rates": config.rates(),
     }
 
 
-@app.post("/api/join")
-async def join(request: Request, response: Response):
-    global last_call
+def check_browser(request: Request):
     if (
         request.headers.get("origin")
         not in {
@@ -41,6 +41,39 @@ async def join(request: Request, response: Response):
         or request.headers.get("x-trial") != "browser"
     ):
         raise HTTPException(403, "Local playground only")
+
+
+@app.post("/api/local-test")
+async def local_test(request: Request, response: Response):
+    check_browser(request)
+    if not LOCAL:
+        raise HTTPException(404, "Local mode required")
+    room = "probe-" + uuid4().hex
+    response.headers["Cache-Control"] = "no-store"
+    tokens = [
+        api.AccessToken()
+        .with_identity(identity)
+        .with_ttl(timedelta(seconds=60))
+        .with_grants(
+            api.VideoGrants(
+                room_join=True,
+                room=room,
+                can_publish=True,
+                can_publish_sources=["microphone"],
+                can_subscribe=True,
+                can_publish_data=False,
+            )
+        )
+        .to_jwt()
+        for identity in ("probe-a", "probe-b")
+    ]
+    return {"url": os.environ["LIVEKIT_URL"], "tokens": tokens}
+
+
+@app.post("/api/join")
+async def join(request: Request, response: Response):
+    global last_call
+    check_browser(request)
     if config.missing():
         raise HTTPException(503, "Configure providers and restart the API.")
     if time.monotonic() - last_call < 4:

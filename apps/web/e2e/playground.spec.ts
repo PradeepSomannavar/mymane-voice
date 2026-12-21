@@ -1,4 +1,21 @@
 import { test, expect } from "@playwright/test";
+test("two local LiveKit participants exchange synthetic audio", async ({
+  page,
+  request,
+}) => {
+  test.skip(
+    !(await (await request.get("/api/status")).json()).local,
+    "Local mode only",
+  );
+  await page.goto("/");
+  await page.getByText("Local server").click();
+  await page.getByText("Test local audio").click();
+  await expect(page.getByRole("status")).toContainText(
+    "Audio received in both directions",
+    { timeout: 22000 },
+  );
+  expect(await page.locator("audio").count()).toBe(0);
+});
 test("sample, history and appearance", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("Local server")).toBeVisible();

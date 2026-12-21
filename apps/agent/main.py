@@ -9,7 +9,7 @@ from livekit.plugins import openai, sarvam, silero
 
 from apps import config
 
-server = AgentServer()
+server = AgentServer(host="127.0.0.1", num_idle_processes=1)
 
 
 def search(locality: str, bedrooms: int, budget: int) -> str:

@@ -60,6 +60,7 @@ def main():
                     "packages/",
                     "tests/",
                     "apps/config.py",
+                    "scripts/local_livekit.py",
                     "scripts/playground.py",
                     "pyproject.toml",
                     "uv.lock",
@@ -68,7 +69,7 @@ def main():
             for p in changed
         ):
             uv = tool("uv")
-            targets = ["apps", "tests", "scripts/playground.py"]
+            targets = ["apps", "tests", "scripts/local_livekit.py", "scripts/playground.py"]
             run(uv, "run", "--locked", "ruff", "check", *targets)
             run(uv, "run", "--locked", "ruff", "format", "--check", *targets)
             run(uv, "run", "--locked", "mypy", "apps", "--ignore-missing-imports")

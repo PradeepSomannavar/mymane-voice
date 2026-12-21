@@ -10,6 +10,7 @@ type Rates = Record<
   number
 >;
 export type Status = {
+  local: boolean;
   provider: string;
   model: string;
   missing: string[];

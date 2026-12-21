@@ -6,14 +6,20 @@ Run `python scripts/playground.py` from the repository root. Use [the playground
 
 Sample latency is blank because no model ran. Sample sessions cost zero in provider charges. The last ten transcripts are kept in tab memory only. Refresh to clear them. Appearance is a browser preference until M2 adds employee accounts.
 
+## Local audio check
+
+On Windows x64 the launcher downloads the official LiveKit Server 1.14.1 release, verifies the pinned archive checksum and caches it under ignored `.local/`. Other platforms need the native livekit-server binary on PATH. The server listens on 127.0.0.1 only, using TCP 7880 and UDP 7882. A new key pair is shared with the API and optional voice worker through child process environments each run.
+
+Select **Connections → Test local audio**. Two temporary browser participants publish generated tones, attach hidden muted `<audio>` sinks so Chromium decodes the stream, and verify both decoded inbound RTP samples and non-silent Web Audio waveforms on both sides. No device microphone, speaker output, cloud login, phone call or AI service is involved. If a check fails, the status reports the failing stage without exposing tokens or full WebSocket URLs. Keep Windows development use separate from production load tests because built-in CPU capacity monitoring is unavailable here.
+
 ## Live mic
 
 Only use a dedicated test project, synthetic enquiries and a consenting tester. This local prototype has no staff authentication. Keep it on loopback and never expose it through a public tunnel. Configure spending limits on provider accounts. The browser ends trials after five minutes. This timer is not a provider billing cap.
 
-1. Copy `.env.example` to `.env` at the repository root. Set LIVEKIT_URL to the test project's WebSocket URL and add its API key and secret. Configure SARVAM_API_KEY for speech. Never paste secrets into chat, frontend configuration or Git.
+1. Copy `.env.example` to `.env` at the repository root. Leave the three LiveKit entries empty for local mode. Configure SARVAM_API_KEY for speech. Never paste secrets into chat, frontend configuration or Git.
 2. Choose one tool-capable LLM. The evaluation default uses OPENAI_API_KEY and gpt-4o-mini. For a compatible provider set LLM_PROVIDER to compatible and supply LLM_MODEL, LLM_BASE_URL and LLM_API_KEY. Use a trusted HTTPS endpoint. No provider has won the benchmark yet.
-3. Stop and restart the API after changing settings. In a separate terminal at the repository root run `uv run --locked python -m apps.agent.main start`. Use a single worker for the dedicated trial. Stop it with Ctrl+C after testing.
-4. Reload, open **Connections**, select **Live mic**, start a call and allow microphone access. Check the worker if the agent fails to join. Presence of settings does not prove provider connectivity. Stop the call after checking two-way audio.
+3. Stop the launcher and run `python scripts/playground.py --serve --agent` to start all three processes with matching local credentials. Stop them with Ctrl+C. Only use `--cloud` for a separately configured test project.
+4. Reload, open **Connections**, select **Live mic**, start a call and allow microphone access. Check the worker if the agent fails to join. Presence of settings only confirms values exist in `.env`; it does not prove the worker is running or providers are reachable. Stop the call after checking two-way audio.
 5. Try a 2BHK in Tilakwadi with a monthly ceiling of ₹18,000 and repeat at ₹16,000. The synthetic lookup should return R1 at ₹17,500 and then no match. The agent cannot contact a human, place calls or book visits. Live audio and text reach configured services. Agent session capture is disabled. Review provider-side policies before using any real data.
 
 ## Measurement boundaries
@@ -24,6 +30,6 @@ The SDK reports response latency and model time to first token on completed assi
 
 - Rebuild and launch with `python scripts/playground.py` or use `--serve` for a previously built web app.
 - For UI development, leave FastAPI on port 8000 and run `pnpm dev` in another terminal. Vite on 127.0.0.1 port 5173 proxies API requests.
-- Backend checks use `uv run ruff check apps tests scripts/playground.py`, `uv run ruff format --check apps tests scripts/playground.py`, `uv run mypy apps --ignore-missing-imports` and `uv run pytest -q`.
+- Backend checks use `uv run ruff check apps tests scripts/local_livekit.py scripts/playground.py`, `uv run ruff format --check apps tests scripts/local_livekit.py scripts/playground.py`, `uv run mypy apps --ignore-missing-imports` and `uv run pytest -q`.
 - Run `pnpm --filter web check` and `pnpm build`. With the local API serving that build, run `pnpm --filter web e2e` using installed Chrome. Browser tests stub live configuration and microphone denial. They do not connect to paid providers.
 - Follow the [benchmark](model-benchmark.md) and [phone matrix](india-trial.md) separately. No provider or carrier test is marked passed by simulated results.

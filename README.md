@@ -2,7 +2,7 @@
 
 An internal voice receptionist and operations dashboard for [MyMane](https://www.mymane.in/) in Belagavi. Customers call about buying, selling, renting or leasing property. The assistant searches verified inventory and brings in an employee when needed. Humans make all outbound customer calls.
 
-**M1 · Local browser playground.** Start with a scripted sample or connect a private LiveKit test project for a live microphone trial. The browser trial uses synthetic data. No production deployment, Plivo connection or live provider result is included.
+**M1 · Local browser playground.** Run LiveKit on this computer. Choose **Connections → Test local audio** to verify two-way WebRTC with generated tones. This check needs no microphone, card or cloud account. Live AI conversations still require speech and model credentials.
 
 ## Start locally
 
