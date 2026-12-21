@@ -17,7 +17,10 @@ from apps.agent.pronounce import spoken
     "path,value",
     [
         ("voice.pace", 9),
-        ("voice.pitch", 0.2),
+        ("voice.pitch", 0.51),
+        ("voice.loudness", 3),
+        ("voice.speaker", "priya"),
+        ("voice.speaker", "01a0cf16-944c-78eb-9f80-81eb02c4bcb9"),
         ("timing.check", 20),
         ("timing.interrupt", -1),
         ("voice.misspelt", 1),
@@ -53,7 +56,8 @@ def test_spoken_amount(lang, amount):
 
 def test_kannada_greeting_and_brand():
     assert PROFILE.fallback_language == "kn"
-    assert PROFILE.greeting.startswith("ನಮಸ್ಕಾರ! ಮೈ ಮನೆಗೆ ಸ್ವಾಗತ.")
+    assert PROFILE.greeting.startswith("ಹಲೋ, ಮೈ ಮನೆ ತಂಡದಿಂದ ಧ್ವನಿ")
+    assert "ಎಐ ಸಹಾಯಕಿ" not in PROFILE.greeting
     for lang, expected in {"kn": "ಮೈ ಮನೆ", "en": "My Ma Neh", "mr": "माय मने", "hi": "माय मने"}.items():
         assert spoken("MyMane", lang) == expected
 
@@ -191,3 +195,8 @@ def test_silence_and_cancellation(monkeypatch):
         finish.assert_awaited_once()
 
     asyncio.run(run())
+
+
+def test_chaitra_fixed_speed():
+    for text in ("Hello", "Please hurry", "I am confused", "Rent 18000"):
+        assert b.delivery(text)[0] == 1.05

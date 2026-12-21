@@ -16,7 +16,8 @@ def test_dispatch_and_metrics(monkeypatch):
         start=AsyncMock(),
         say=AsyncMock(),
     )
-    monkeypatch.setattr(main.sarvam, "TTS", lambda **kwargs: voice)
+    tts = Mock(return_value=voice)
+    monkeypatch.setattr(main.sarvam, "TTS", tts)
     monkeypatch.setattr(main, "make_session", lambda v: session)
     publish = AsyncMock()
     room = SimpleNamespace(local_participant=SimpleNamespace(publish_data=publish))
@@ -34,9 +35,7 @@ def test_dispatch_and_metrics(monkeypatch):
             SimpleNamespace(items=[]), SimpleNamespace(text_content="My budget is 20000")
         )
         assert agent.locked == "kn"
-        session.say.assert_awaited_once_with(
-            "ನಮಸ್ಕಾರ! ಮೈ ಮನೆಗೆ ಸ್ವಾಗತ. ನಾನು ಅನನ್ಯಾ, ನಿಮ್ಮ ಎಐ ಸಹಾಯಕಿ. ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?"
-        )
+        session.say.assert_awaited_once_with("ಹಲೋ, ಮೈ ಮನೆ ತಂಡದಿಂದ ಧ್ವನಿ ಮಾತಾಡ್ತಿದ್ದೀನಿ. ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?")
         item = SimpleNamespace(
             type="message",
             role="assistant",
@@ -48,6 +47,15 @@ def test_dispatch_and_metrics(monkeypatch):
         await asyncio.sleep(0)
 
     asyncio.run(simulate())
+    tts.assert_called_once_with(
+        model="bulbul:v4-flash",
+        speaker="chaitra_kn_conversation",
+        pace=1.05,
+        pitch=0.0,
+        loudness=1.0,
+        temperature=0.65,
+        target_language_code="kn-IN",
+    )
     assert session.start.call_args.kwargs["record"] is False
     voice.update_options.assert_any_call(target_language_code="kn-IN")
     packets = [json.loads(c.args[0]) for c in publish.call_args_list]

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 from typing import Annotated, Literal
 
+from livekit.plugins.sarvam.models import MODEL_SPEAKER_COMPATIBILITY
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Text = Annotated[str, Field(min_length=1, max_length=1200)]
@@ -18,14 +19,23 @@ class Settings(BaseModel):
 
 
 class Voice(Settings):
+    model: Literal["bulbul:v3", "bulbul:v4-flash"] = "bulbul:v3"
     speaker: Text
     pace: Pace
     calm: Pace
     brisk: Pace
     precise: Pace
     temperature: float = Field(ge=0.01, le=1)
-    # The pinned LiveKit adapter omits pitch for Bulbul v3.
-    pitch: Literal[0]
+    pitch: float = Field(ge=-0.5, le=0.5)
+    loudness: float = Field(default=1.0, ge=0.1, le=2.5)
+
+    @model_validator(mode="after")
+    def compatible(self):
+        if self.speaker not in MODEL_SPEAKER_COMPATIBILITY[self.model]["all"]:
+            raise ValueError("Use a Sarvam speaker name compatible with the selected model")
+        if self.model == "bulbul:v3" and (self.pitch or self.loudness != 1):
+            raise ValueError("The LiveKit v3 adapter requires neutral pitch and volume")
+        return self
 
 
 class Timing(Settings):

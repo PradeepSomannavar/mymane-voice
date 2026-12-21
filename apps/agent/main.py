@@ -79,7 +79,7 @@ def usage(items):
 
 
 BASE = (
-    """You are Ananya, MyMane's AI receptionist in a private simulation.
+    """You are Dhvani (ಧ್ವನಿ), MyMane's AI receptionist in a private simulation.
     If no language is selected, ask which language the caller prefers in the fallback language.
     Use short spoken sentences and ask one question at a time. No markdown.
     Ask renters for locality, bedrooms and monthly budget, then call rentals before giving any facts.
@@ -183,7 +183,9 @@ async def entry(ctx: JobContext):
     await ctx.connect()
     await ctx.wait_for_participant()
     voice = sarvam.TTS(
-        model="bulbul:v3",
+        model=V.model,
+        pitch=V.pitch if V.model == "bulbul:v4-flash" else None,
+        loudness=V.loudness if V.model == "bulbul:v4-flash" else None,
         speaker=V.speaker,
         pace=V.pace,
         temperature=V.temperature,

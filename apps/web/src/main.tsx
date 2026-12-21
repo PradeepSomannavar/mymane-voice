@@ -284,7 +284,7 @@ function App() {
           {line.role === "user" ? <Headphones /> : <AudioLines />}
         </span>
         <div>
-          <b>{line.role === "user" ? (live ? "You" : "Caller") : "Ananya"}</b>
+          <b>{line.role === "user" ? (live ? "You" : "Caller") : "Dhvani"}</b>
           <time>{clock(line.time)}</time>
           <p>{line.text}</p>
         </div>
@@ -450,7 +450,7 @@ function App() {
                   </time>
                 </div>
                 <Orb active={running && !paused} level={level} />
-                <h2>Ananya</h2>
+                <h2>Dhvani</h2>
                 <p>MyMane AI receptionist</p>
                 <div className="controls">
                   {running && (
@@ -554,7 +554,7 @@ function App() {
                       <FileText />
                       <p>
                         {live
-                          ? "Speak to Ananya to start the transcript."
+                          ? "Speak to Dhvani to start the transcript."
                           : "Play a sample call to see the transcript."}
                       </p>
                     </div>
