@@ -247,3 +247,21 @@ def test_connected_kannada_team():
         assert "".join(chunks) == "ಹಲೋ, ಮೈ ಮನೆ ಟೀಮಿಂದ ಧ್ವನಿ ಮಾತಾಡ್ತಿದ್ದೀನಿ."
 
     asyncio.run(run())
+
+
+def test_kn_bhk_and_room_distinction():
+    assert spoken("2 BHK", "kn") == "ಟೂ ಬಿ ಎಚ್ ಕೆ"
+    assert spoken("2bhk", "kn") == "ಟೂ ಬಿ ಎಚ್ ಕೆ"
+    assert spoken("ಎರಡು ಕೋಣೆಗಳು", "kn") == "ಎರಡು ಕೋಣೆಗಳು"
+    assert spoken("₹2,000", "kn") == "ಎರಡು ಸಾವಿರ ರೂಪಾಯಿ"
+    assert spoken("2 BHK", "en") == "two B H K"
+
+
+def test_kannada_followups():
+    assert spoken("70 ಲಕ್ಷ ರೂಪಾಯಿ", "kn") == "ಎಪ್ಪತ್ತು ಲಕ್ಷ ರೂಪಾಯಿ"
+    assert spoken("1.5 ಕೋಟಿ", "kn") == "1.5 ಕೋಟಿ"
+    assert "7000000" in b.kannada_turn("ಮನೆ ಅಲ್ಲ, ಸೈಟ್", 7000000)
+    assert "ಪಾರ್ಕಿಂಗ್" in b.kannada_turn("ಪಾರ್ಕಿಂಗ್ ಇದೆಯಾ?", None)
+    assert "ಕೊಡ್ತಿದ್ದೀರಾ" in b.kannada_turn("ಲೀಸ್ ಬಗ್ಗೆ ಕೇಳಬೇಕಿತ್ತು", None)
+    assert b.kannada_goodbye("ಸರಿ, ಥ್ಯಾಂಕ್ಸ್.")
+    assert not b.kannada_goodbye("ಥ್ಯಾಂಕ್ಸ್, ಇನ್ನೊಂದು ಪ್ರಶ್ನೆ")

@@ -24,7 +24,18 @@ from livekit.plugins import openai, sarvam, silero
 from livekit.rtc.participant import PublishTrackError
 
 from apps import config
-from apps.agent.behavior import ACK, Silence, T, V, clean, delivery, endpoint, with_progress
+from apps.agent.behavior import (
+    ACK,
+    Silence,
+    T,
+    V,
+    clean,
+    delivery,
+    endpoint,
+    kannada_goodbye,
+    kannada_turn,
+    with_progress,
+)
 from apps.agent.language import NAMES, requested
 from apps.agent.profile import PROFILE
 from apps.agent.pronounce import speech_chunks
@@ -84,7 +95,11 @@ BASE = (
     """You are Dhvani (ಧ್ವನಿ), MyMane's AI receptionist in a private simulation.
     If no language is selected, ask which language the caller prefers in the fallback language.
     Use short spoken sentences and ask one question at a time. No markdown.
-    Ask renters for locality, bedrooms and monthly budget, then call rentals before giving any facts.
+    Ask renters only for missing locality, bedroom count or monthly budget, one at a time.
+    When all three are known, call rentals before answering, including after any change.
+    Bedrooms are not total rooms. Unknown details like parking and deposit must stay unknown.
+    For lease enquiries first clarify offering vs seeking unless already clear. Never assume a flat.
+    Distinguish buyers, sellers, renters and owners offering a lease. Never imply a search for unsupported inventory.
     Use only returned active listings. Never quote a withdrawn property. Clear unrelated filters on intent changes.
     For a seller call seller_intake with the stated price, converting lakh or crore to full rupees.
     Ask for clarification if an amount or period is uncertain. Never use a rent budget as a sale price.
@@ -119,6 +134,7 @@ class Ananya(Agent):
         self.wait = 0
         self.pace = V.pace
         self.interruptions = 0
+        self.goodbye = False
         self.overlap = False
         self.started = time.monotonic()
         self.sent: set[float] = set()
@@ -139,6 +155,9 @@ class Ananya(Agent):
             yield event
 
     async def llm_node(self, chat_ctx, tools, model_settings):
+        if self.goodbye:
+            yield "ಆಯ್ತು, ಧನ್ಯವಾದಗಳು."
+            return
         stream = Agent.default.llm_node(self, chat_ctx, tools, model_settings)
         async with aclosing(
             with_progress(stream, self.locked or PROFILE.fallback_language, self.started, self.sent)
@@ -157,6 +176,7 @@ class Ananya(Agent):
         target = requested(text) or self.locked or self.detected
         self.started = asyncio.get_running_loop().time()
         self.sent = set()
+        self.goodbye = target == "kn" and kannada_goodbye(text)
         pace, cue, self.wait = delivery(text)
         if self.interruptions >= 2:
             cue += " Keep the next answer particularly brief."
@@ -167,13 +187,23 @@ class Ananya(Agent):
         instructions = BASE + "\n" + cue
         if target:
             instructions += (
-                f"\nSelected language: {NAMES[target]}. Reply exclusively in {NAMES[target]} "
-                "using its native script, including after tool calls. Never mix languages. "
+                f"\nSelected language: {NAMES[target]}. Keep every sentence in {NAMES[target]}, "
+                "including after tool calls. Familiar property terms, BHK, digits and names "
+                "are allowed within a sentence. Use native script for ordinary words. "
                 "Keep proper names accurate. Only the selected language controls replies, "
                 "regardless of the language of previous messages or the latest enquiry."
             )
         if target == "kn":
             instructions += "\n" + PROFILE.kannada_style
+            instructions += (
+                "\nAfter a tool, explain the outcome in one short line. Never translate tool labels literally."
+                " Seller example: ಬೆಲೆ ನೋಟ್ ಮಾಡಿದ್ದೀನಿ. ಇನ್ನೂ ಜಾಹೀರಾತು ಹಾಕಿಲ್ಲ."
+                " For staff requests stop intake. After staff_request explain only the relevant limitation:"
+                " ಇದು ಟೆಸ್ಟ್ ಕಾಲ್. ಇಲ್ಲಿಂದ ಆಫೀಸಿಗೆ ಕನೆಕ್ಟ್ ಮಾಡೋಕಾಗಲ್ಲ."
+                " For callback: ಇದು ಟೆಸ್ಟ್ ಕಾಲ್. ನಮ್ಮ ಟೀಮ್‌ಗೆ ಮೆಸೇಜ್ ಹೋಗಿಲ್ಲ, ಕಾಲ್ ಬರಲ್ಲ."
+                " No further question. Answer honestly if asked whether you're AI."
+            )
+            instructions += "\n" + kannada_turn(text, self.actions.seller_price)
         if self.instructions != instructions:
             await self.update_instructions(instructions)
         # LiveKit snapshots the current turn before invoking this hook.

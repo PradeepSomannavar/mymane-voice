@@ -166,3 +166,34 @@ class Silence:
             previous = T.check if prompt is PROFILE.check else delay
         if self.idle():
             await self.finish()
+
+
+def kannada_turn(text: str, seller_price: int | None) -> str:
+    """Ground this turn without changing language selection or calling tools."""
+    words = clean(text)
+    hints = ["Greeting already played. Skip introductions, area praise and generic offers of help."]
+    if seller_price:
+        hints.append(
+            f"Recorded asking price INR {seller_price}. A property correction alone is NOT "
+            "a price change. Do not repeat or update the price unless asked or corrected. "
+            "Never offer to publish."
+        )
+    if re.search(r"ಲೀಸ್|ಲೀಸ್ಗೆ|lease", words):
+        hints.append(
+            "If direction unclear ask only: ಲೀಸ್‌ಗೆ ಕೊಡ್ತಿದ್ದೀರಾ ಅಥವಾ ತಗೋಬೇಕಾ? Don't guess property type."
+        )
+    if "ಪಾರ್ಕಿಂಗ್" in words or "parking" in words:
+        hints.append(
+            "Address parking first: ಪಾರ್ಕಿಂಗ್ ಬಗ್ಗೆ ಮಾಹಿತಿ ಇಲ್ಲ. Then give updated search outcome."
+        )
+    if "ಕಾಲ್ ಮಾಡ" in words or "call back" in words:
+        hints.append(
+            "If requesting a callback use staff_request(callback), explain no callback and stop."
+        )
+    return " ".join(hints)
+
+
+def kannada_goodbye(text: str) -> bool:
+    return bool(
+        re.fullmatch(r"(?:ಸರಿ|ಆಯ್ತು|ok)?[ ,]*(?:ಥ್ಯಾಂಕ್ಸ್|ಧನ್ಯವಾದಗಳು|thanks|thank you|ಬೈ)", clean(text))
+    )

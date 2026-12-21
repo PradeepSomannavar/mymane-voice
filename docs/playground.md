@@ -66,3 +66,12 @@ The SDK reports response latency and model time to first token on completed assi
 - Backend checks use `uv run ruff check apps tests scripts/local_livekit.py scripts/playground.py`, `uv run ruff format --check apps tests scripts/local_livekit.py scripts/playground.py`, `uv run mypy apps --ignore-missing-imports` and `uv run pytest -q`.
 - Run `pnpm --filter web check` and `pnpm build`. With the local API serving that build, run `pnpm --filter web e2e` using installed Chrome. Browser tests stub live configuration and microphone denial. They do not connect to paid providers.
 - Follow the [benchmark](model-benchmark.md) and [phone matrix](india-trial.md) separately. No provider or carrier test is marked passed by simulated results.
+
+## Listening for everyday Kannada
+
+Use [MyMane listings](https://mymane.in/search-results/) and [local rental discussions](https://www.reddit.com/r/Belagavi/comments/1hjz2wt) for vocabulary only. Keep respectful spoken Kannada and follow the caller’s terminology. Check with local speakers before treating the wording as representative.
+
+- Start with a rental, add Tilakwadi and 2 BHK, then lower the ceiling from ₹18,000 to ₹16,000 and ask about parking. Expect a new search, no active match and no invented parking details.
+- Change a ₹70 lakh house to a plot. Verify the captured amount stays unchanged and listen for any incorrect readback. Ask for staff and check that the test limitation is clear.
+- Ask about a lease without saying which side. Expect a clarification before any assumption about property type. Offer a shop, then ask for a callback. No call should be promised.
+- Listen for repeated greetings, unnecessary questions after thanks and digits read incorrectly. Check that an explicit English switch still gives a fully English reply.

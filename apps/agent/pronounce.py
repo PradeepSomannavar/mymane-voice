@@ -344,8 +344,12 @@ def spoken(text: str, lang: str) -> str:
     def measure(m):
         if len(m[0]) > 40:
             return m[0]
-        n = number(int(m[1].replace(",", "")), lang)
+        count = int(m[1].replace(",", ""))
+        n = number(count, lang)
         suffix = m[2].lower()
+        if lang == "kn" and suffix == "bhk" and 1 <= count <= 9:
+            digit = ("", "ಒನ್", "ಟೂ", "ತ್ರೀ", "ಫೋರ್", "ಫೈವ್", "ಸಿಕ್ಸ್", "ಸೆವೆನ್", "ಎಯ್ಟ್", "ನೈನ್")[count]
+            return digit + " BHK"
         if suffix.startswith(("x", "×")):
             return f"{n} {unit[6]} {number(int(suffix[1:]), lang)}"
         if suffix == "%":
@@ -353,6 +357,12 @@ def spoken(text: str, lang: str) -> str:
         return n + " " + ("BHK" if suffix == "bhk" else unit[5])
 
     text = MEASURE.sub(measure, AMOUNT.sub(money, text))
+    if lang == "kn":
+        text = re.sub(
+            r"(?<![\w.,])(\d{1,2})(?=\s+(?:ಲಕ್ಷ|ಕೋಟಿ))",
+            lambda m: number(int(m[1]), lang),
+            text,
+        )
     for term, words in PROFILE.pronunciations.items():
         text = re.sub(
             r"(?<!\w)" + re.escape(term) + r"(?!\w)",
