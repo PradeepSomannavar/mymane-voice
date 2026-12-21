@@ -37,7 +37,7 @@ def search(locality: str, bedrooms: int, budget: int) -> str:
                 f"{row.reference}, {row.locality}, {row.bedrooms} BHK, "
                 f"monthly rent INR {row.monthly_inr}. No visit slots."
             )
-    return "No active match. Ask which preference can change."
+    return "No active match. State the result briefly and stop."
 
 
 class TrialActions:

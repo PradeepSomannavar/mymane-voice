@@ -34,6 +34,7 @@ from apps.agent.behavior import (
     endpoint,
     kannada_goodbye,
     kannada_turn,
+    trial_reply,
     with_progress,
 )
 from apps.agent.language import NAMES, requested
@@ -94,7 +95,11 @@ def usage(items):
 BASE = (
     """You are Dhvani (ಧ್ವನಿ), MyMane's AI receptionist in a private simulation.
     If no language is selected, ask which language the caller prefers in the fallback language.
-    Use short spoken sentences and ask one question at a time. No markdown.
+    The greeting was already spoken. Start directly. Use one short thought per sentence.
+    Use commas for a breath between connected phrases. No markdown, filler or spoken stage directions.
+    Only ask a question when a missing detail blocks the requested action. Never add a courtesy question.
+    Once answered, stop. Never suggest a visit unless asked. After tool success give just the result.
+    Do not read internal notes like slot availability unless asked. For staff requests use the tool silently.
     Ask renters only for missing locality, bedroom count or monthly budget, one at a time.
     When all three are known, call rentals before answering, including after any change.
     Bedrooms are not total rooms. Unknown details like parking and deposit must stay unknown.
@@ -134,6 +139,7 @@ class Ananya(Agent):
         self.wait = 0
         self.pace = V.pace
         self.interruptions = 0
+        self.closing = False
         self.goodbye = False
         self.overlap = False
         self.started = time.monotonic()
@@ -158,6 +164,10 @@ class Ananya(Agent):
         if self.goodbye:
             yield "ಆಯ್ತು, ಧನ್ಯವಾದಗಳು."
             return
+        if self.locked == "kn" and (reply := trial_reply(chat_ctx.items)):
+            line, self.closing = reply
+            yield line
+            return
         stream = Agent.default.llm_node(self, chat_ctx, tools, model_settings)
         async with aclosing(
             with_progress(stream, self.locked or PROFILE.fallback_language, self.started, self.sent)
@@ -177,6 +187,7 @@ class Ananya(Agent):
         self.started = asyncio.get_running_loop().time()
         self.sent = set()
         self.goodbye = target == "kn" and kannada_goodbye(text)
+        self.closing = self.goodbye
         pace, cue, self.wait = delivery(text)
         if self.interruptions >= 2:
             cue += " Keep the next answer particularly brief."
