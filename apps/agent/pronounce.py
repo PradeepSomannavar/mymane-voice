@@ -356,7 +356,7 @@ def spoken(text: str, lang: str) -> str:
     for term, words in PROFILE.pronunciations.items():
         text = re.sub(
             r"(?<!\w)" + re.escape(term) + r"(?!\w)",
-            lambda _, w=words: w.get(lang),
+            words.get(lang).replace("\\", "\\\\"),
             text,
             flags=re.IGNORECASE,
         )
