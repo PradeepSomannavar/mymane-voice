@@ -28,6 +28,23 @@ Only use a dedicated test project, synthetic enquiries and a consenting tester. 
 
 Start in Kannada and give a budget in English. Expect Kannada until a direct request such as “Can you speak in English?”, “हिंदी में बात कीजिए”, “मराठीत बोला” or “ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ”. Interrupt a reply with one of these requests and check the next reply retains the property details. Use a separate short command because combined requests and unfamiliar phrasing may go unrecognized. Each call starts fresh.
 
+## Agent profile
+
+[Ananya's JSON](../apps/agent/ananya.json) is trusted operator configuration. Keep credentials and caller data out. The [schema](../apps/agent/profile.py) checks the version, keys, ranges, ordered timers and all four prompt translations at worker startup. Provider availability and pronunciation still require a test call.
+
+1. Copy the profile into an ignored local folder for a draft. Set the worker shell variable `MYMANE_AGENT_PROFILE` to its absolute path. Run `.venv/Scripts/python -m apps.agent.profile` on Windows or `.venv/bin/python -m apps.agent.profile` on Unix. Invalid settings block startup.
+2. Restart the local playground with the same environment, use a synthetic enquiry, and check all four languages. Unset the override to go back to the checked-in profile. Running workers retain their loaded revision until restarted.
+3. Review the JSON diff and test results on a feature branch. Publish through a reviewed merge and worker restart. For rollback, restore a known-good profile from Git in a new review and restart after validation. Keep tool permissions and inventory checks in code.
+
+### What to listen for
+
+- Priya starts at 0.97 pace and 0.65 temperature. The pinned Bulbul v3 adapter uses neutral pitch. Urgency, confusion, frustration and price cues change the next turn's pace and instructions. These cues come from words, not acoustic emotion analysis.
+- Try short answers, a long enquiry and an unfinished sentence. Endpoint delays range from 0.30 to 1.30 seconds. They do not include transcription or synthesis time.
+- Interrupt mid-answer and try a quick acknowledgement during speech. Local voice detection and transcript filtering are heuristic. Background voices can still interrupt. Repeated cuts request shorter replies.
+- Check the spoken form of ₹17,500, ₹1.25 Cr, a 2 BHK and a 30×40 plot. The speech filter leaves the original transcript and tool data intact. Review the nine locality spellings with native speakers.
+- After 6 and 12 seconds of cumulative silence expect check-ins. At 25 seconds expect a goodbye and a normal disconnect. Prompt playback adds time. A request to wait defers the first check to 60 seconds. Speaking cancels the pending schedule. The browser's five-minute cap still applies.
+- The model stream can give brief localized progress prompts at 2 and 5 seconds before useful output, once each per turn. The current rental lookup is synchronous and local. A future remote search needs its own timeout and progress handling.
+
 ## Measurement boundaries
 
 The SDK reports response latency and model time to first token on completed assistant turns when available. Browser playback delay is not independently measured. Elapsed time starts at button press. INR estimates require all five optional rates and reported usage. The estimate adds elapsed room minutes, transcribed minutes, synthesized characters per thousand and model input and output tokens per million. Missing or delayed usage can understate cost. Excludes Plivo, taxes and provider rounding. Reconcile against invoices before comparing costs.

@@ -46,6 +46,9 @@ These agreements describe the product direction. [Milestones](plan.md) determine
 | 40 | Use local LiveKit for browser development | Supersedes the cloud default in 24 and 33 for this stage. Defer cloud signup and revisit India routing before phone tests. |
 | 41 | Default to Sarvam Conversations for the browser trial | Reuse the speech key for the LLM and test tool calling with one provider. Keep production selection open. |
 | 42 | Greet with “Namaskara! Welcome to MyMane.” and lock the first supported language per call | Only explicit requests change the reply and voice language. Mixed enquiries retain the current language and rental context. |
+| 43 | Use a validated, Git-versioned [agent profile](playground.md#agent-profile) for M1 | Preview changes with synthetic calls and roll back by revision. Defer a PostgreSQL editor and tenant publishing to the dashboard milestone. |
+| 44 | Give Ananya a warm local consultant style and adapt to caller cues | Tune delivery, turn timing, interruptions, acknowledgements, silence, pronunciation, empathy and progress prompts without adding a second inference service. |
+| 45 | Open in Kannada and pronounce MyMane as ಮೈ ಮನೆ | Updates the greeting in 42. Kannada is the fallback before language detection. Keep first-turn detection and explicit switching. |
 
 ## Pending choices
 

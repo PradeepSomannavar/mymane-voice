@@ -45,6 +45,10 @@ def test_every_language_pair():
                 assert name in system.text_content
                 assert system.text_content == agent.instructions
                 assert ctx.items[1].text_content == "Tilakwadi"
-                voice.update_options.assert_called_with(target_language_code=code + "-IN")
+                assert [
+                    c.kwargs["target_language_code"]
+                    for c in voice.update_options.call_args_list
+                    if "target_language_code" in c.kwargs
+                ][-1] == code + "-IN"
 
     asyncio.run(run())

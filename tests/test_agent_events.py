@@ -34,7 +34,9 @@ def test_dispatch_and_metrics(monkeypatch):
             SimpleNamespace(items=[]), SimpleNamespace(text_content="My budget is 20000")
         )
         assert agent.locked == "kn"
-        session.say.assert_awaited_once_with("Namaskara! Welcome to MyMane.")
+        session.say.assert_awaited_once_with(
+            "ನಮಸ್ಕಾರ! ಮೈ ಮನೆಗೆ ಸ್ವಾಗತ. ನಾನು ಅನನ್ಯಾ, ನಿಮ್ಮ ಎಐ ಸಹಾಯಕಿ. ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?"
+        )
         item = SimpleNamespace(
             type="message",
             role="assistant",
@@ -47,7 +49,7 @@ def test_dispatch_and_metrics(monkeypatch):
 
     asyncio.run(simulate())
     assert session.start.call_args.kwargs["record"] is False
-    voice.update_options.assert_called_once_with(target_language_code="kn-IN")
+    voice.update_options.assert_any_call(target_language_code="kn-IN")
     packets = [json.loads(c.args[0]) for c in publish.call_args_list]
     assert packets[0] == {"ready": True}
     assert packets[1] == {"role": "assistant", "text": "sample", "latency": 0.6, "ttft": 0.15}

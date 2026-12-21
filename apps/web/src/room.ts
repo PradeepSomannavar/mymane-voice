@@ -126,7 +126,8 @@ export function createCall(
       fail("Voice provider error. Check agent configuration.");
       return;
     }
-    if (e.ready) {
+    // The greeting can arrive even if the early ready packet preceded subscription.
+    if (e.ready || (e.role === "assistant" && e.text)) {
       clearTimeout(timer);
       state("Connected");
     }

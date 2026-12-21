@@ -1,0 +1,193 @@
+import asyncio
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+from livekit.agents import stt
+from pydantic import ValidationError
+
+from apps.agent import behavior as b
+from apps.agent.main import Agent, Ananya
+from apps.agent.profile import PROFILE, Profile
+from apps.agent.pronounce import spoken
+
+
+@pytest.mark.parametrize(
+    "path,value",
+    [
+        ("voice.pace", 9),
+        ("voice.pitch", 0.2),
+        ("timing.check", 20),
+        ("timing.interrupt", -1),
+        ("voice.misspelt", 1),
+        ("timing.hold", 5),
+        ("check.kn", " "),
+    ],
+)
+def test_invalid_profile(path, value):
+    data = PROFILE.model_dump()
+    section, key = path.split(".")
+    data[section][key] = value
+    with pytest.raises(ValidationError):
+        Profile.model_validate_json(json.dumps(data))
+
+
+@pytest.mark.parametrize(
+    "lang,amount",
+    [
+        ("en", "eighteen thousand rupees"),
+        ("kn", "ಹದಿನೆಂಟು ಸಾವಿರ ರೂಪಾಯಿ"),
+        ("hi", "अठारह हज़ार रुपये"),
+        ("mr", "अठरा हजार रुपये"),
+    ],
+)
+def test_spoken_amount(lang, amount):
+    assert spoken("₹18,000", lang) == amount
+    assert spoken("INR 18000", lang) == amount
+    for text in ["₹25L", "₹1.25 Cr", "2 BHK", "1,250 sq.ft", "30×40", "10%"]:
+        assert not any(c.isdigit() for c in spoken(text, lang))
+    assert spoken("Tilakwadi", lang) == PROFILE.pronunciations["Tilakwadi"].get(lang)
+    assert spoken("R1", lang) == "R1"
+
+
+def test_kannada_greeting_and_brand():
+    assert PROFILE.fallback_language == "kn"
+    assert PROFILE.greeting.startswith("ನಮಸ್ಕಾರ! ಮೈ ಮನೆಗೆ ಸ್ವಾಗತ.")
+    for lang, expected in {"kn": "ಮೈ ಮನೆ", "en": "My Ma Neh", "mr": "माय मने", "hi": "माय मने"}.items():
+        assert spoken("MyMane", lang) == expected
+
+
+def test_local_units():
+    assert spoken("₹1.25 Cr", "en") == "one crore twenty five lakh rupees"
+    assert spoken("₹12,500,000", "en") == spoken("₹1.25 Cr", "en")
+    assert spoken("₹25L", "en") == "twenty five lakh rupees"
+    assert spoken("₹1,25,00,000", "en") == spoken("₹1.25 Cr", "en")
+    assert spoken("1,250 sq.ft", "en") == "one thousand two hundred fifty square feet"
+    assert spoken("2 BHK 30×40 10%", "en") == "two B H K thirty by forty ten percent"
+
+
+def test_cues():
+    t = PROFILE.timing
+    assert b.endpoint("yes") == t.quick
+    assert b.endpoint("a flat in...") == t.incomplete
+    assert b.endpoint("um...") == t.hesitation
+    assert b.endpoint("I'm looking for a two bedroom flat with a balcony") == t.details
+    assert b.delivery("एक मिनिट")[2] == t.hold
+    assert b.delivery("I already told you my budget")[0] == PROFILE.voice.calm
+    assert b.delivery("लवकर")[0] == PROFILE.voice.brisk
+    assert b.delivery("ಬಾಡಿಗೆ")[0] == PROFILE.voice.precise
+
+
+async def pieces(*parts):
+    for part in parts:
+        yield part
+
+
+def test_stt_only_filters_overlapping_ack(monkeypatch):
+    agent = Ananya(Mock())
+    session = Mock(agent_state="speaking")
+    monkeypatch.setattr(Ananya, "session", session)
+
+    def stream(*args):
+        return pieces(
+            *(
+                SimpleNamespace(
+                    type=stt.SpeechEventType.FINAL_TRANSCRIPT,
+                    alternatives=[SimpleNamespace(text=s)],
+                )
+                for s in ["ಹೌದು", "wait", "actually I need a villa"]
+            )
+        )
+
+    monkeypatch.setattr(Agent.default, "stt_node", stream)
+
+    async def collect():
+        return [ev.alternatives[0].text async for ev in agent.stt_node(None, None)]
+
+    assert asyncio.run(collect()) == ["wait", "actually I need a villa"]
+    session.agent_state = "listening"
+    agent.overlap = True
+    assert asyncio.run(collect())[0] == "wait"
+    agent.overlap = False
+    assert asyncio.run(collect())[0] == "ಹೌದು"
+
+
+def test_chunked_price(monkeypatch):
+    agent = Ananya(Mock())
+    agent.locked = "en"
+    monkeypatch.setattr(Agent.default, "tts_node", lambda agent, text, settings: text)
+
+    async def collect():
+        return "".join(
+            [s async for s in agent.tts_node(pieces("₹1.", "25 Cr. Tilak", "wadi"), None)]
+        )
+
+    assert asyncio.run(collect()) == "one crore twenty five lakh rupees. Tilak Wadi"
+
+
+def test_progress(monkeypatch):
+    monkeypatch.setattr(b, "T", SimpleNamespace(processing=0.01, progress=0.02))
+
+    async def slow():
+        await asyncio.sleep(0.04)
+        yield "result"
+
+    async def run():
+        start = asyncio.get_running_loop().time()
+        sent = set()
+
+        async def collect(stream):
+            return [
+                v async for v in b.with_progress(stream, "mr", start, sent) if isinstance(v, str)
+            ]
+
+        assert await collect(pieces("fast")) == ["fast"]
+        assert await collect(slow()) == [
+            PROFILE.processing.mr + " ",
+            PROFILE.progress.mr + " ",
+            "result",
+        ]
+        assert await collect(slow()) == ["result"]
+
+    asyncio.run(run())
+
+
+def test_silence_and_cancellation(monkeypatch):
+    async def run():
+        voice = SimpleNamespace(wait=60, locked="kn")
+        session = Mock(agent_state="listening", user_state="listening")
+
+        def say(*args, **kwargs):
+            handle = asyncio.get_running_loop().create_future()
+            handle.interrupted = False
+            handle.set_result(None)
+            return handle
+
+        session.say.side_effect = say
+        finish = AsyncMock()
+        idle = b.Silence(session, voice, finish)
+        idle.changed(None)
+        task = idle.task
+        session.user_state = "speaking"
+        idle.changed(None)
+        await asyncio.sleep(0)
+        assert task.cancelled()
+        session.say.assert_not_called()
+        session.user_state = "listening"
+        session.agent_state = "thinking"
+        idle.changed(None)
+        assert idle.task is None
+        session.agent_state = "listening"
+        sleep = AsyncMock()
+        monkeypatch.setattr(b.asyncio, "sleep", sleep)
+        await idle.run()
+        assert [c.args[0] for c in sleep.await_args_list] == [60, 6, 13]
+        assert [c.args[0] for c in session.say.call_args_list] == [
+            PROFILE.check.kn,
+            PROFILE.again.kn,
+            PROFILE.goodbye.kn,
+        ]
+        finish.assert_awaited_once()
+
+    asyncio.run(run())

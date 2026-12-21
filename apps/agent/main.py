@@ -3,12 +3,18 @@
 import asyncio
 import json
 import os
+import re
+import time
+from contextlib import aclosing
 
 from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli, function_tool
 from livekit.plugins import openai, sarvam, silero
 
 from apps import config
+from apps.agent.behavior import ACK, Silence, T, V, clean, delivery, endpoint, with_progress
 from apps.agent.language import NAMES, requested
+from apps.agent.profile import PROFILE
+from apps.agent.pronounce import spoken
 
 server = AgentServer(host="127.0.0.1", num_idle_processes=1)
 
@@ -37,7 +43,21 @@ def model():
 
 def make_session(voice: sarvam.TTS):
     return AgentSession(
-        turn_handling={"preemptive_generation": {"enabled": False}},
+        turn_handling={
+            "preemptive_generation": {"enabled": False},
+            "endpointing": {"mode": "fixed", "min_delay": T.normal, "max_delay": T.incomplete},
+            "interruption": {
+                "mode": "vad",
+                "enabled": True,
+                "min_duration": T.interrupt,
+                # Sarvam may only finalize words after several seconds. Pause on voice,
+                # then let false-interruption recovery resume unconfirmed speech.
+                "min_words": 0,
+                "resume_false_interruption": True,
+                "false_interruption_timeout": T.resume,
+            },
+        },
+        user_away_timeout=None,
         stt=sarvam.STT(language="unknown"),
         tts=voice,
         vad=silero.VAD.load(),
@@ -58,39 +78,103 @@ def usage(items):
     return counts
 
 
-BASE = """You are Ananya, MyMane's AI receptionist in a private simulation.
-    If no language is selected, ask which language the caller prefers in English.
+BASE = (
+    """You are Ananya, MyMane's AI receptionist in a private simulation.
+    If no language is selected, ask which language the caller prefers in the fallback language.
     Use short spoken sentences and ask one question at a time. No markdown.
     Ask renters for locality, bedrooms and monthly budget, then call rentals before giving any facts.
     Use only returned listings. No visits are available. For sellers collect asking price.
     Never promise discounts, legal advice, availability outside the tool, callbacks, bookings or transfers.
-    Explain human assistance is simulated. Do not request personal information."""
+    Explain human assistance is simulated. Do not request personal information. Never invent search results. If a lookup fails, explain the failure and offer to retry."""
+    + "\n"
+    + f"Fallback language: {NAMES[PROFILE.fallback_language]}. "
+    + PROFILE.personality
+    + "\n"
+    + PROFILE.rules
+)
 
 
 class Ananya(Agent):
-    def __init__(self, voice):
+    def __init__(self, voice) -> None:
         super().__init__(instructions=BASE, tools=[rentals])
         self.voice = voice
         self.detected = None
         self.locked = None
+        self.wait = 0
+        self.pace = V.pace
+        self.interruptions = 0
+        self.overlap = False
+        self.started = time.monotonic()
+        self.sent: set[float] = set()
+
+    async def stt_node(self, audio, model_settings):
+        from livekit.agents import stt
+
+        async for event in Agent.default.stt_node(self, audio, model_settings):
+            if (
+                event.type
+                in (stt.SpeechEventType.INTERIM_TRANSCRIPT, stt.SpeechEventType.FINAL_TRANSCRIPT)
+                and event.alternatives
+            ):
+                text = event.alternatives[0].text
+                if (self.overlap or self.session.agent_state == "speaking") and clean(text) in ACK:
+                    continue
+                self.session.update_options(endpointing_opts={"min_delay": endpoint(text)})
+            yield event
+
+    async def llm_node(self, chat_ctx, tools, model_settings):
+        stream = Agent.default.llm_node(self, chat_ctx, tools, model_settings)
+        async with aclosing(
+            with_progress(stream, self.locked or PROFILE.fallback_language, self.started, self.sent)
+        ) as parts:
+            async for part in parts:
+                yield part
+
+    async def tts_node(self, text, model_settings):
+        lang = self.locked or PROFILE.fallback_language
+
+        async def normalized():
+            # Hold partial amounts and multiword names across model token boundaries.
+            pending = ""
+            async for chunk in text:
+                pending += chunk
+                while match := re.search(r"[!?।\n]|(?<!sq)\.(?=\s)", pending, re.IGNORECASE):
+                    sentence, pending = pending[: match.end()], pending[match.end() :]
+                    yield spoken(sentence, lang)
+            if pending:
+                yield spoken(pending, lang)
+
+        async for frame in Agent.default.tts_node(self, normalized(), model_settings):
+            yield frame
 
     async def on_user_turn_completed(self, turn_ctx, new_message):
-        target = requested(new_message.text_content or "") or self.locked or self.detected
-        if not target or target == self.locked:
-            return
-        instructions = BASE + (
-            f"\nSelected language: {NAMES[target]}. Reply exclusively in {NAMES[target]} "
-            "using its native script, including after tool calls. Never mix languages. "
-            "Keep proper names accurate. Only the selected language controls replies, "
-            "regardless of the language of previous messages or the latest enquiry."
-        )
-        await self.update_instructions(instructions)
+        text = new_message.text_content or ""
+        target = requested(text) or self.locked or self.detected
+        self.started = asyncio.get_running_loop().time()
+        self.sent = set()
+        pace, cue, self.wait = delivery(text)
+        if self.interruptions >= 2:
+            cue += " Keep the next answer particularly brief."
+        if pace != self.pace:
+            self.voice.update_options(pace=pace)
+            self.pace = pace
+        instructions = BASE + "\n" + cue
+        if target:
+            instructions += (
+                f"\nSelected language: {NAMES[target]}. Reply exclusively in {NAMES[target]} "
+                "using its native script, including after tool calls. Never mix languages. "
+                "Keep proper names accurate. Only the selected language controls replies, "
+                "regardless of the language of previous messages or the latest enquiry."
+            )
+        if self.instructions != instructions:
+            await self.update_instructions(instructions)
         # LiveKit snapshots the current turn before invoking this hook.
         for item in turn_ctx.items:
             if item.type == "message" and item.role == "system":
                 item.content = [instructions]
                 break
-        self.voice.update_options(target_language_code=target + "-IN")
+        if target and self.locked != target:
+            self.voice.update_options(target_language_code=target + "-IN")
         self.locked = target
 
 
@@ -98,7 +182,13 @@ class Ananya(Agent):
 async def entry(ctx: JobContext):
     await ctx.connect()
     await ctx.wait_for_participant()
-    voice = sarvam.TTS(speaker="priya")
+    voice = sarvam.TTS(
+        model="bulbul:v3",
+        speaker=V.speaker,
+        pace=V.pace,
+        temperature=V.temperature,
+        target_language_code=PROFILE.fallback_language + "-IN",
+    )
     session = make_session(voice)
     pending = set()
 
@@ -122,6 +212,8 @@ async def entry(ctx: JobContext):
     def message(ev):
         item = ev.item
         if item.type == "message" and item.role in ("user", "assistant") and item.text_content:
+            if item.role == "assistant" and getattr(item, "interrupted", False):
+                assistant.interruptions += 1
             metrics = item.metrics or {}
             send(
                 role=item.role,
@@ -140,9 +232,25 @@ async def entry(ctx: JobContext):
             send(error=True)
 
     assistant = Ananya(voice)
+
+    async def finish():
+        await ctx.room.local_participant.publish_data(
+            json.dumps({"ended": True}), topic="trial", reliable=True
+        )
+        session.shutdown()
+
+    @session.on("user_state_changed")
+    def overlap(event):
+        if event.new_state == "speaking":
+            assistant.overlap = session.agent_state == "speaking"
+
+    idle = Silence(session, assistant, finish)
+    session.on("user_state_changed")(idle.changed)
+    session.on("agent_state_changed")(idle.changed)
+    session.on("close")(idle.close)
     await session.start(agent=assistant, room=ctx.room, record=False)
     send(ready=True)
-    await session.say("Namaskara! Welcome to MyMane.")
+    await session.say(PROFILE.greeting)
 
 
 if __name__ == "__main__":
