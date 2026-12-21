@@ -247,3 +247,67 @@ def test_connected_kannada_team():
         assert "".join(chunks) == "ಹಲೋ, ಮೈ ಮನೆ ಟೀಮಿಂದ ಧ್ವನಿ ಮಾತಾಡ್ತಿದ್ದೀನಿ."
 
     asyncio.run(run())
+
+
+def test_kn_bhk_and_room_distinction():
+    assert spoken("2 BHK", "kn") == "ಟೂ ಬಿ ಎಚ್ ಕೆ"
+    assert spoken("2bhk", "kn") == "ಟೂ ಬಿ ಎಚ್ ಕೆ"
+    assert spoken("ಎರಡು ಕೋಣೆಗಳು", "kn") == "ಎರಡು ಕೋಣೆಗಳು"
+    assert spoken("₹2,000", "kn") == "ಎರಡು ಸಾವಿರ ರೂಪಾಯಿ"
+    assert spoken("2 BHK", "en") == "two B H K"
+
+
+def test_kannada_followups():
+    assert spoken("70 ಲಕ್ಷ ರೂಪಾಯಿ", "kn") == "ಎಪ್ಪತ್ತು ಲಕ್ಷ ರೂಪಾಯಿ"
+    assert spoken("1.5 ಕೋಟಿ", "kn") == "1.5 ಕೋಟಿ"
+    assert "7000000" in b.kannada_turn("ಮನೆ ಅಲ್ಲ, ಸೈಟ್", 7000000)
+    assert "ಪಾರ್ಕಿಂಗ್" in b.kannada_turn("ಪಾರ್ಕಿಂಗ್ ಇದೆಯಾ?", None)
+    assert "ಕೊಡ್ತಿದ್ದೀರಾ" in b.kannada_turn("ಲೀಸ್ ಬಗ್ಗೆ ಕೇಳಬೇಕಿತ್ತು", None)
+    assert b.kannada_goodbye("ಸರಿ, ಥ್ಯಾಂಕ್ಸ್.")
+    assert not b.kannada_goodbye("ಥ್ಯಾಂಕ್ಸ್, ಇನ್ನೊಂದು ಪ್ರಶ್ನೆ")
+
+
+def test_closing_requires_current_standalone_success():
+    caller = SimpleNamespace(type="message", role="user")
+    result = SimpleNamespace(
+        type="function_call_output",
+        name="staff_request",
+        is_error=False,
+        output="One simulated handover request only.",
+    )
+    assert "ಕನೆಕ್ಟ್" in b.trial_reply([caller, result])[0]
+    assert b.trial_reply([caller, result, caller]) is None
+    assert b.trial_reply([caller, result, result]) is None
+    result.output = "One simulated callback request only."
+    assert "ಕಾಲ್‌ಬ್ಯಾಕ್" in b.trial_reply([caller, result])[0]
+    result.is_error = True
+    assert b.trial_reply([caller, result]) is None
+
+
+def test_closing_waits_without_reopening(monkeypatch):
+    sleep = AsyncMock()
+    monkeypatch.setattr(b.asyncio, "sleep", sleep)
+    session = Mock(agent_state="listening", user_state="listening")
+    finish = AsyncMock()
+    asyncio.run(b.Silence(session, SimpleNamespace(closing=True), finish).run())
+    sleep.assert_awaited_once_with(b.T.goodbye)
+    session.say.assert_not_called()
+    finish.assert_awaited_once()
+    assert b.endpoint("ನನ್ನ ಬಜೆಟ್...") == b.T.incomplete
+
+
+def test_rental_answer_uses_actual_result_and_stops():
+    from apps.agent.trial import search
+
+    caller = SimpleNamespace(type="message", role="user", text_content="ಪಾರ್ಕಿಂಗ್ ಇದೆಯಾ?")
+    result = SimpleNamespace(
+        type="function_call_output",
+        name="rentals",
+        is_error=False,
+        output=search("Tilakwadi", 2, 18000),
+    )
+    answer, closing = b.trial_reply([caller, result])
+    assert "17500" in answer and "ಪಾರ್ಕಿಂಗ್" in answer and "?" not in answer and not closing
+    result.output = search("Tilakwadi", 2, 16000)
+    answer, _ = b.trial_reply([caller, result])
+    assert "ಸಿಗ್ತಿಲ್ಲ" in answer and "17500" not in answer and "?" not in answer

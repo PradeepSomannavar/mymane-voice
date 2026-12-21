@@ -89,8 +89,8 @@ export const scenarios = [
     detail: "Switch languages while keeping the original budget.",
     lines: [
       "ಹಲೋ, ಮೈ ಮನೆ ಟೀಮ್ ಇಂದ ಧ್ವನಿ ಮಾತಾಡ್ತಿದ್ದೀನಿ. ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?",
-      "ತಿಳಕವಾಡಿಯಲ್ಲಿ ಎರಡು ಬೆಡ್‌ರೂಮ್ ಮನೆ ಬೇಕು. ಬಜೆಟ್ ಹದಿನೆಂಟು ಸಾವಿರ.",
-      "ತಿಂಗಳಿಗೆ ಹದಿನೇಳು ಸಾವಿರದ ಐನೂರು ರೂಪಾಯಿಗೆ ಒಂದು ಮನೆ ಇದೆ.",
+      "ಟಿಳಕವಾಡಿ ಸೈಡ್ 2 BHK ಬೇಕಿತ್ತು. ಬಜೆಟ್ ಹದಿನೆಂಟು ಸಾವಿರ.",
+      "ಅಲ್ಲಿ ಒಂದು 2 BHK ಇದೆ. ರೆಂಟ್ ಹದಿನೇಳು ಸಾವಿರದ ಐನೂರು.",
       "Can we continue in English?",
       "Of course. The two bedroom rental in Tilakwadi is within your budget.",
     ],

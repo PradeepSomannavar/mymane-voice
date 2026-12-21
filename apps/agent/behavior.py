@@ -50,6 +50,8 @@ def endpoint(text):
     text = clean(text)
     if text in ACK | {"no", "ಇಲ್ಲ", "नहीं", "नाही"}:
         return T.quick
+    if re.search(r"(?:^|\s)(?:ಅಂದ್ರೆ|ಮತ್ತೆ|ಆದ್ರೆ|ಬಜೆಟ್|ಬಜೆಟ್ಟು|ಸುಮಾರು|ಹಾಗೂ|ಅಥವಾ)$", text):
+        return T.incomplete
     if THINK.search(text):
         return T.hesitation
     if re.search(r"(?:^|\s)(?:in|and|around|about|for|is|ಮತ್ತು|ಅಂದರೆ|और|में|आणि|म्हणजे)$", text):
@@ -142,6 +144,12 @@ class Silence:
         self.cancel()
 
     async def run(self):
+        if getattr(self.agent, "closing", False):
+            # Leave room for another turn, without restarting intake after a closing.
+            await asyncio.sleep(T.goodbye)
+            if self.idle():
+                await self.finish()
+            return
         previous = 0
         first = self.agent.wait or T.check
         for delay, prompt in (
@@ -166,3 +174,77 @@ class Silence:
             previous = T.check if prompt is PROFILE.check else delay
         if self.idle():
             await self.finish()
+
+
+def kannada_turn(text: str, seller_price: int | None) -> str:
+    """Ground this turn without changing language selection or calling tools."""
+    words = clean(text)
+    hints = ["Greeting already played. Skip introductions, area praise and generic offers of help."]
+    if seller_price:
+        hints.append(
+            f"Recorded asking price INR {seller_price}. A property correction alone is NOT "
+            "a price change. Do not repeat or update the price unless asked or corrected. "
+            "Never offer to publish."
+        )
+    if re.search(r"ಲೀಸ್|ಲೀಸ್ಗೆ|lease", words):
+        hints.append(
+            "If direction unclear ask only: ಲೀಸ್‌ಗೆ ಕೊಡ್ತಿದ್ದೀರಾ ಅಥವಾ ತಗೋಬೇಕಾ? Don't guess property type."
+        )
+    if "ಪಾರ್ಕಿಂಗ್" in words or "parking" in words:
+        hints.append(
+            "Address parking first: ಪಾರ್ಕಿಂಗ್ ಬಗ್ಗೆ ಮಾಹಿತಿ ಇಲ್ಲ. Then give updated search outcome."
+        )
+    if "ಕಾಲ್ ಮಾಡ" in words or "call back" in words:
+        hints.append(
+            "If requesting a callback use staff_request(callback), explain no callback and stop."
+        )
+    return " ".join(hints)
+
+
+def kannada_goodbye(text: str) -> bool:
+    return bool(
+        re.fullmatch(
+            r"(?:ಸರಿ|ಆಯ್ತು|ok|சரி)?[ ,]*(?:தேங்க்ஸ்|தாங்க்ஸ்|ಥ್ಯಾಂಕ್ಸ್|ಧನ್ಯವಾದಗಳು|thanks|thank you|ಬೈ)",
+            clean(text),
+        )
+    )
+
+
+def trial_reply(items) -> tuple[str, bool] | None:
+    """Use only a successful, standalone result in the current user turn."""
+    results = []
+    for item in reversed(items):
+        if item.type == "message" and item.role == "user":
+            break
+        if item.type == "function_call_output":
+            results.append(item)
+    else:
+        return None
+    if len(results) != 1 or results[0].is_error:
+        return None
+    result = results[0]
+    if result.name == "seller_intake" and result.output.startswith(
+        "Trial seller asking price INR "
+    ):
+        return "ಆಯ್ತು, ಬೆಲೆ ನೋಟ್ ಮಾಡಿದ್ದೀನಿ. ಇನ್ನೂ ಜಾಹೀರಾತು ಹಾಕಿಲ್ಲ.", False
+    if result.name == "rentals":
+        words = clean(item.text_content or "")
+        extra = ""
+        if re.search("ಪಾರ್ಕಿ|parking", words):
+            extra += " ಪಾರ್ಕಿಂಗ್ ಬಗ್ಗೆ ಮಾಹಿತಿ ಇಲ್ಲ."
+        if re.search("ಡಿಪಾ|ಡೆಪಾ|deposit", words):
+            extra += " ಡಿಪಾಸಿಟ್ ಬಗ್ಗೆ ಮಾಹಿತಿ ಇಲ್ಲ."
+        if result.output.startswith("No active match"):
+            return "ಆ ಬಜೆಟ್‌ಗೆ ಅಲ್ಲಿ ಸದ್ಯ ಸಿಗ್ತಿಲ್ಲ." + extra, False
+        match = re.fullmatch(
+            r"\w+, Tilakwadi, (\d+) BHK, monthly rent INR (\d+)\. No visit slots\.", result.output
+        )
+        if match:
+            return f"ಟಿಳಕವಾಡಿಯಲ್ಲಿ ಒಂದು {match[1]} BHK ಇದೆ, ತಿಂಗಳಿಗೆ ₹{match[2]}." + extra, False
+    if result.name != "staff_request":
+        return None
+    if "simulated callback request" in results[0].output:
+        return "ಇದು ಟೆಸ್ಟ್ ಕಾಲ್. ಇಲ್ಲಿಂದ ಕಾಲ್‌ಬ್ಯಾಕ್ ರಿಕ್ವೆಸ್ಟ್ ಹೋಗಲ್ಲ.", True
+    if "simulated handover request" in results[0].output:
+        return "ಇದು ಟೆಸ್ಟ್ ಕಾಲ್. ಇಲ್ಲಿಂದ ಆಫೀಸಿಗೆ ಕನೆಕ್ಟ್ ಮಾಡೋಕಾಗಲ್ಲ.", True
+    return None

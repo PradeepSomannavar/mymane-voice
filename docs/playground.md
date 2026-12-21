@@ -48,7 +48,7 @@ The agent publishes a separate LiveKit office track. The worker boosts the quiet
 - Try short answers, a long enquiry and an unfinished sentence. Endpoint delays range from 0.30 to 1.30 seconds. They do not include transcription or synthesis time.
 - Interrupt mid-answer and try a quick acknowledgement during speech. Local voice detection and transcript filtering are heuristic. Background voices can still interrupt. Repeated cuts request shorter replies.
 - Check the spoken form of ₹17,500, ₹1.25 Cr, a 2 BHK and a 30×40 plot. The speech filter leaves the original transcript and tool data intact. Review the nine locality spellings with native speakers.
-- After 6 and 12 seconds of cumulative silence expect check-ins. At 25 seconds expect a goodbye and a normal disconnect. Prompt playback adds time. A request to wait defers the first check to 60 seconds. Speaking cancels the pending schedule. The browser's five-minute cap still applies.
+- After a recognized Kannada goodbye or standalone Kannada staff handoff, wait silently for 25 seconds before ending. New speech cancels that close. Otherwise, after 6 and 12 seconds of cumulative silence expect check-ins. At 25 seconds expect a goodbye and a normal disconnect. Prompt playback adds time. A request to wait defers the first check to 60 seconds. Speaking cancels the pending schedule. The browser's five-minute cap still applies.
 - The model stream can give brief localized progress prompts at 2 and 5 seconds before useful output, once each per turn. The current rental lookup is synchronous and local. A future remote search needs its own timeout and progress handling.
 
 ## Simulated actions
@@ -66,3 +66,14 @@ The SDK reports response latency and model time to first token on completed assi
 - Backend checks use `uv run ruff check apps tests scripts/local_livekit.py scripts/playground.py`, `uv run ruff format --check apps tests scripts/local_livekit.py scripts/playground.py`, `uv run mypy apps --ignore-missing-imports` and `uv run pytest -q`.
 - Run `pnpm --filter web check` and `pnpm build`. With the local API serving that build, run `pnpm --filter web e2e` using installed Chrome. Browser tests stub live configuration and microphone denial. They do not connect to paid providers.
 - Follow the [benchmark](model-benchmark.md) and [phone matrix](india-trial.md) separately. No provider or carrier test is marked passed by simulated results.
+
+## Listening for everyday Kannada
+
+Use [MyMane listings](https://mymane.in/search-results/) and [local rental discussions](https://www.reddit.com/r/Belagavi/comments/1hjz2wt) for vocabulary only. Keep respectful spoken Kannada and follow the caller’s terminology. Check with local speakers before treating the wording as representative.
+
+- Start with a rental, add Tilakwadi and 2 BHK, then lower the ceiling from ₹18,000 to ₹16,000 and ask about parking. Expect a new search, no active match and no invented parking details.
+- Change a ₹70 lakh house to a plot. Verify the captured amount stays unchanged and listen for any incorrect readback. Ask for staff and check that the test limitation is clear.
+- Ask about a lease without saying which side. Expect a clarification before any assumption about property type. Offer a shop, then ask for a callback. No call should be promised.
+- Listen for repeated greetings, unnecessary questions after thanks and digits read incorrectly. Check that an explicit English switch still gives a fully English reply.
+
+In Kannada, pause for unfinished phrases such as ನನ್ನ ಬಜೆಟ್… and give a short answer after a search. Check that a successful match does not trigger an unsolicited area or visit question. Let slow requests run for three seconds before the first processing cue.
