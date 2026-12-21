@@ -38,7 +38,7 @@ Start in Kannada and give a budget in English. Expect Kannada until a direct req
 
 ### What to listen for
 
-- Priya starts at 0.97 pace and 0.65 temperature. The pinned Bulbul v3 adapter uses neutral pitch. Urgency, confusion, frustration and price cues change the next turn's pace and instructions. These cues come from words, not acoustic emotion analysis.
+- Chaitra Conversational uses Bulbul v4 Flash at 1.05× with pitch 0, loudness 1 and speech temperature 0.65. All four pace settings match. Caller cues still adapt wording. Use the API persona name from the installed Sarvam catalog, not a dashboard UUID.
 - Try short answers, a long enquiry and an unfinished sentence. Endpoint delays range from 0.30 to 1.30 seconds. They do not include transcription or synthesis time.
 - Interrupt mid-answer and try a quick acknowledgement during speech. Local voice detection and transcript filtering are heuristic. Background voices can still interrupt. Repeated cuts request shorter replies.
 - Check the spoken form of ₹17,500, ₹1.25 Cr, a 2 BHK and a 30×40 plot. The speech filter leaves the original transcript and tool data intact. Review the nine locality spellings with native speakers.

@@ -183,7 +183,9 @@ async def entry(ctx: JobContext):
     await ctx.connect()
     await ctx.wait_for_participant()
     voice = sarvam.TTS(
-        model="bulbul:v3",
+        model=V.model,
+        pitch=V.pitch if V.model == "bulbul:v4-flash" else None,
+        loudness=V.loudness if V.model == "bulbul:v4-flash" else None,
         speaker=V.speaker,
         pace=V.pace,
         temperature=V.temperature,
