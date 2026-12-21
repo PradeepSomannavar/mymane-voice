@@ -24,6 +24,10 @@ Only use a dedicated test project, synthetic enquiries and a consenting tester. 
 4. Reload, open **Connections**, select **Live mic**, start a call and allow microphone access. Check the worker if the agent fails to join. Presence of settings only confirms values exist in `.env`; it does not prove the worker is running or providers are reachable. Stop the call after checking two-way audio.
 5. Try a 2BHK in Tilakwadi with a monthly ceiling of ₹18,000 and repeat at ₹16,000. The synthetic lookup should return R1 at ₹17,500 and then no match. The agent cannot contact a human, place calls or book visits. Live audio and text reach configured services. Agent session capture is disabled. Review provider-side policies before using any real data.
 
+## Language trial
+
+Start in Kannada and give a budget in English. Expect Kannada until a direct request such as “Can you speak in English?”, “हिंदी में बात कीजिए”, “मराठीत बोला” or “ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ”. Interrupt a reply with one of these requests and check the next reply retains the property details. Use a separate short command because combined requests and unfamiliar phrasing may go unrecognized. Each call starts fresh.
+
 ## Measurement boundaries
 
 The SDK reports response latency and model time to first token on completed assistant turns when available. Browser playback delay is not independently measured. Elapsed time starts at button press. INR estimates require all five optional rates and reported usage. The estimate adds elapsed room minutes, transcribed minutes, synthesized characters per thousand and model input and output tokens per million. Missing or delayed usage can understate cost. Excludes Plivo, taxes and provider rounding. Reconcile against invoices before comparing costs.

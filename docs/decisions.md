@@ -45,6 +45,7 @@ These agreements describe the product direction. [Milestones](plan.md) determine
 | 39 | Build the foundation and browser voice playground together | Start with a minimal React client, FastAPI, LiveKit agent, Sarvam speech, configurable model, transcript and metrics. Leave the full dashboard and persistent employee accounts for M2. |
 | 40 | Use local LiveKit for browser development | Supersedes the cloud default in 24 and 33 for this stage. Defer cloud signup and revisit India routing before phone tests. |
 | 41 | Default to Sarvam Conversations for the browser trial | Reuse the speech key for the LLM and test tool calling with one provider. Keep production selection open. |
+| 42 | Greet with “Namaskara! Welcome to MyMane.” and lock the first supported language per call | Only explicit requests change the reply and voice language. Mixed enquiries retain the current language and rental context. |
 
 ## Pending choices
 
@@ -52,6 +53,6 @@ These agreements describe the product direction. [Milestones](plan.md) determine
 - Select the production LLM based on multilingual accuracy, tool reliability, latency, processing location and cost. Sarvam speech is agreed separately.
 - S3 Mumbai remains a storage candidate. Application and worker hosting, job queue, recording source and WhatsApp provider remain open. Add Redis only for a measured need.
 - Confirm disclosure, consent and refusal handling, verification method, recording permissions, transcript and summary retention, backup expiry and provider deletion before real customer use. Only audio has an agreed 90-day default.
-- Confirm greeting, voice, office hours, staff destinations and inventory freshness rules. Ananya is a suggested persona.
+- Confirm production voice, office hours, staff destinations and inventory freshness rules. Ananya is a suggested persona.
 
 When revising a decision, retain its ID, explain the change and link the updated plan or review.
