@@ -25,6 +25,16 @@ def test_dispatch_and_metrics(monkeypatch):
     async def simulate():
         await main.entry(ctx)
         handlers["user_input_transcribed"](SimpleNamespace(is_final=True, language="kn-IN"))
+        agent = session.start.call_args.kwargs["agent"]
+        await agent.on_user_turn_completed(
+            SimpleNamespace(items=[]), SimpleNamespace(text_content="ನಮಸ್ಕಾರ")
+        )
+        handlers["user_input_transcribed"](SimpleNamespace(is_final=True, language="en-IN"))
+        await agent.on_user_turn_completed(
+            SimpleNamespace(items=[]), SimpleNamespace(text_content="My budget is 20000")
+        )
+        assert agent.locked == "kn"
+        session.say.assert_awaited_once_with("Namaskara! Welcome to MyMane.")
         item = SimpleNamespace(
             type="message",
             role="assistant",
