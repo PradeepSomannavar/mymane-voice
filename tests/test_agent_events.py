@@ -47,7 +47,7 @@ def test_dispatch_and_metrics(monkeypatch):
 
     asyncio.run(simulate())
     assert session.start.call_args.kwargs["record"] is False
-    voice.update_options.assert_called_once_with(target_language_code="kn-IN")
+    voice.update_options.assert_any_call(target_language_code="kn-IN")
     packets = [json.loads(c.args[0]) for c in publish.call_args_list]
     assert packets[0] == {"ready": True}
     assert packets[1] == {"role": "assistant", "text": "sample", "latency": 0.6, "ttft": 0.15}

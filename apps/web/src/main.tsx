@@ -191,6 +191,7 @@ function App() {
       call.current = createCall(
         (e) => {
           if (gen.current !== id) return;
+          if (e.ended) return stop();
           if (e.role && e.text) append(e.role, e.text);
           if (e.usage) meter(e.usage);
           if (e.latency != null) speed(e.latency);
