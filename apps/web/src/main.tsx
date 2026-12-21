@@ -278,18 +278,31 @@ function App() {
     pause(!paused);
   }
   function transcript(items: Line[]) {
-    return items.map((line, i) => (
-      <div className="line" key={i}>
-        <span className={"face " + line.role}>
-          {line.role === "user" ? <Headphones /> : <AudioLines />}
-        </span>
-        <div>
-          <b>{line.role === "user" ? (live ? "You" : "Caller") : "Dhvani"}</b>
-          <time>{clock(line.time)}</time>
-          <p>{line.text}</p>
+    return items.map((line, i) =>
+      line.role === "trial" ? (
+        <div className="line" key={i}>
+          <span className="face">
+            <Activity />
+          </span>
+          <div>
+            <b>Simulation</b>
+            <time>{clock(line.time)}</time>
+            <p>{line.text}</p>
+          </div>
         </div>
-      </div>
-    ));
+      ) : (
+        <div className="line" key={i}>
+          <span className={"face " + line.role}>
+            {line.role === "user" ? <Headphones /> : <AudioLines />}
+          </span>
+          <div>
+            <b>{line.role === "user" ? (live ? "You" : "Caller") : "Dhvani"}</b>
+            <time>{clock(line.time)}</time>
+            <p>{line.text}</p>
+          </div>
+        </div>
+      ),
+    );
   }
   const ms = (n?: number) => (n == null ? "—" : Math.round(n * 1000) + " ms");
   const price = live

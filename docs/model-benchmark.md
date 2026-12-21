@@ -1,6 +1,22 @@
 # Browser model benchmark
 
-**Proposed protocol · unrun.** Select the first LLM for the [India trial](india-trial.md). Start with one provider and repeat with another before ranking. Use synthetic listings and mock actions only.
+**M1 baseline · partial.** Sarvam is the sole trial provider. The synthetic tool replay and one end-to-end browser rental check have passed. No model ranking or [India phone trial](india-trial.md) is implied.
+
+## Reproduce the baseline
+
+With the project environment active and SARVAM_API_KEY set, run `python -m apps.agent.benchmark --live`. This opt-in command spends Sarvam text credits. It replays nine scripted turns across five isolated sessions using the worker model, prompts, language policy and tools. It prints scenario names, elapsed times, failures and review flags without utterances. No STT, TTS, microphone, phone or staff contact is involved in this command.
+
+| Case | Observed in one checked run of sarvam-105b-conversations | Total text replay time |
+| --- | --- | --- |
+| Kannada to English | Kept rental filters and quoted the active rent | 1.32 s |
+| Marathi | No match at the lower ceiling | 0.71 s |
+| Hindi | Captured the stated asking price in rupees | 0.60 s |
+| English visit and handover | Checked availability and simulated a staff request | 0.78 s |
+| English callback repeated | One in-memory request after two turns | 0.67 s |
+
+The checks validate tool state and scan for a limited set of price, language, disclosure and promise patterns. Passing does not prove every utterance correct. These totals include all turns and tool calls in each case. They are not first-token or speech latency metrics.
+
+A separate synthetic Chrome microphone call via local LiveKit confirmed incoming audio, the active R1 simulation event and the ₹17,500 answer. Repeat the other cases with audio and fluent review. Test the callback under real interruption separately. Latency distributions, billed cost, region evidence and carrier results remain open.
 
 ## Common test cases
 

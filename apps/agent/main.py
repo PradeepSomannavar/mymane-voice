@@ -18,7 +18,6 @@ from livekit.agents import (
     BuiltinAudioClip,
     JobContext,
     cli,
-    function_tool,
 )
 from livekit.agents.utils.audio import audio_frames_from_file
 from livekit.plugins import openai, sarvam, silero
@@ -29,20 +28,9 @@ from apps.agent.behavior import ACK, Silence, T, V, clean, delivery, endpoint, w
 from apps.agent.language import NAMES, requested
 from apps.agent.profile import PROFILE
 from apps.agent.pronounce import speech_chunks
+from apps.agent.trial import TrialActions
 
 server = AgentServer(host="127.0.0.1", num_idle_processes=1)
-
-
-def search(locality: str, bedrooms: int, budget: int) -> str:
-    if locality.strip().lower() == "tilakwadi" and bedrooms == 2 and budget >= 17500:
-        return "R1, Tilakwadi, 2 BHK, monthly rent INR 17500. No visit slots."
-    return "No active match. Ask which preference can change."
-
-
-@function_tool
-async def rentals(locality: str, bedrooms: int, monthly_inr: int) -> str:
-    """Look up active rentals using the locality, bedroom count and maximum rent in rupees."""
-    return search(locality, bedrooms, monthly_inr)
 
 
 def model():
@@ -97,7 +85,12 @@ BASE = (
     If no language is selected, ask which language the caller prefers in the fallback language.
     Use short spoken sentences and ask one question at a time. No markdown.
     Ask renters for locality, bedrooms and monthly budget, then call rentals before giving any facts.
-    Use only returned listings. No visits are available. For sellers collect asking price.
+    Use only returned active listings. Never quote a withdrawn property. Clear unrelated filters on intent changes.
+    For a seller call seller_intake with the stated price, converting lakh or crore to full rupees.
+    Ask for clarification if an amount or period is uncertain. Never use a rent budget as a sale price.
+    For any visit request call check_visit before answering. Do not book.
+    On explicit human or callback requests call staff_request immediately with handover or callback.
+    If a caller asks for both a visit and a human, use both tools. Explain the simulation.
     Never promise discounts, legal advice, availability outside the tool, callbacks, bookings or transfers.
     Explain human assistance is simulated. Do not request personal information. Never invent search results. If a lookup fails, explain the failure and offer to retry."""
     + "\n"
@@ -109,8 +102,17 @@ BASE = (
 
 
 class Ananya(Agent):
-    def __init__(self, voice) -> None:
-        super().__init__(instructions=BASE, tools=[rentals])
+    def __init__(self, voice, notify=None) -> None:
+        self.actions = TrialActions(notify)
+        super().__init__(
+            instructions=BASE,
+            tools=[
+                self.actions.rentals,
+                self.actions.seller_intake,
+                self.actions.check_visit,
+                self.actions.staff_request,
+            ],
+        )
         self.voice = voice
         self.detected = None
         self.locked = None
@@ -159,7 +161,8 @@ class Ananya(Agent):
         if self.interruptions >= 2:
             cue += " Keep the next answer particularly brief."
         if pace != self.pace:
-            self.voice.update_options(pace=pace)
+            if self.voice is not None:
+                self.voice.update_options(pace=pace)
             self.pace = pace
         instructions = BASE + "\n" + cue
         if target:
@@ -178,7 +181,7 @@ class Ananya(Agent):
             if item.type == "message" and item.role == "system":
                 item.content = [instructions]
                 break
-        if target and self.locked != target:
+        if target and self.locked != target and self.voice is not None:
             self.voice.update_options(target_language_code=target + "-IN")
         self.locked = target
 
@@ -256,7 +259,7 @@ async def entry(ctx: JobContext):
         if not ev.error.recoverable:
             send(error=True)
 
-    assistant = Ananya(voice)
+    assistant = Ananya(voice, lambda label: send(role="trial", text=label))
 
     async def finish():
         await ctx.room.local_participant.publish_data(
