@@ -50,6 +50,7 @@ These agreements describe the product direction. [Milestones](plan.md) determine
 | 44 | Give Ananya a warm local consultant style and adapt to caller cues | Tune delivery, turn timing, interruptions, acknowledgements, silence, pronunciation, empathy and progress prompts without adding a second inference service. |
 | 45 | Open in Kannada and pronounce MyMane as ಮೈ ಮನೆ | Updates the greeting in 42. Kannada is the fallback before language detection. Keep first-turn detection and explicit switching. |
 | 46 | Match Samvaad Chaitra Conversational with Bulbul v4 Flash at 1.05× | Keep the same speed for every turn and retain adaptive wording. Preserve explicit language switching and the MyMane silence rules. |
+| 47 | Keep the Kannada opening short and invite the caller to speak | Remove the assistant title from the greeting. Keep Ananya’s identity and answer questions about AI honestly. |
 
 ## Pending choices
 

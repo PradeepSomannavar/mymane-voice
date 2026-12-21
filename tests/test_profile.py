@@ -56,7 +56,8 @@ def test_spoken_amount(lang, amount):
 
 def test_kannada_greeting_and_brand():
     assert PROFILE.fallback_language == "kn"
-    assert PROFILE.greeting.startswith("ನಮಸ್ಕಾರ! ಮೈ ಮನೆಗೆ ಸ್ವಾಗತ.")
+    assert PROFILE.greeting.startswith("ನಮಸ್ಕಾರ, ಮೈ ಮನೆಗೆ ಸ್ವಾಗತ.")
+    assert "ಎಐ ಸಹಾಯಕಿ" not in PROFILE.greeting
     for lang, expected in {"kn": "ಮೈ ಮನೆ", "en": "My Ma Neh", "mr": "माय मने", "hi": "माय मने"}.items():
         assert spoken("MyMane", lang) == expected
 

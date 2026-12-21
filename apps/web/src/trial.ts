@@ -84,7 +84,7 @@ export const scenarios = [
     code: "kn-IN",
     detail: "Switch languages while keeping the original budget.",
     lines: [
-      "ನಮಸ್ಕಾರ! ನಾನು ಅನನ್ಯಾ, ಮೈಮನೆಯ ಎಐ ಸಹಾಯಕಿ. ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?",
+      "ನಮಸ್ಕಾರ, ಮೈ ಮನೆಗೆ ಸ್ವಾಗತ. ಹೇಳಿ, ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?",
       "ತಿಳಕವಾಡಿಯಲ್ಲಿ ಎರಡು ಬೆಡ್‌ರೂಮ್ ಮನೆ ಬೇಕು. ಬಜೆಟ್ ಹದಿನೆಂಟು ಸಾವಿರ.",
       "ತಿಂಗಳಿಗೆ ಹದಿನೇಳು ಸಾವಿರದ ಐನೂರು ರೂಪಾಯಿಗೆ ಒಂದು ಮನೆ ಇದೆ.",
       "Can we continue in English?",
