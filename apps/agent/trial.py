@@ -63,14 +63,19 @@ class TrialActions:
         self,
         notify: Callable[[str], None] | None = None,
         repository: InventoryRepository = DEFAULT_INVENTORY,
+        lead_sink: Callable[[LeadRecord], None] | None = None,
+        knowledge_lookup: Callable[[str], list[Any]] | None = None,
     ) -> None:
         self.notify = notify
         self.repository = repository
+        self.lead_sink = lead_sink
+        self.knowledge_lookup = knowledge_lookup
         self.active_intent: IntentKind | None = None
         self.active_filters: dict[str, Any] = {}
         self.filters: tuple[str, int, int] | None = None
         self.seller_price: int | None = None
         self.leads: list[LeadRecord] = []
+        self.citations: list[str] = []
         self.requests: set[str] = set()
         self.checks = 0
 
@@ -89,6 +94,8 @@ class TrialActions:
         if lead in self.leads:
             return False
         self.leads.append(lead)
+        if self.lead_sink is not None:
+            self.lead_sink(lead)
         return True
 
     @function_tool
@@ -262,6 +269,21 @@ class TrialActions:
         return (
             "No available slots on any date. No booking made. Offer human follow-up if requested."
         )
+
+    @function_tool
+    async def search_knowledge(self, query: str) -> str:
+        """Look up company policies, FAQs, or brochure background notes. Never overrides structured listing prices."""
+        if self.knowledge_lookup is None:
+            return "No policy document matched for this query."
+        matches = self.knowledge_lookup(query)
+        if not matches:
+            return "No policy document matched for this query."
+        top = matches[:2]
+        for item in top:
+            cid = getattr(item, "citation_id", str(item))
+            if cid not in self.citations:
+                self.citations.append(cid)
+        return " ".join(f"[{m.title}]: {m.content}" for m in top)
 
     @function_tool
     async def staff_request(self, kind: Literal["handover", "callback"]) -> str:

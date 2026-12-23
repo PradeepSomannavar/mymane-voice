@@ -8,9 +8,23 @@ from typing import cast
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from apps.agent.inventory import PropertyListing
-from packages.database.models import KnowledgeDocument, Property
+from apps.agent.inventory import LeadRecord, PropertyListing
+from packages.database.models import AgentConfig, KnowledgeDocument, Property, PropertyLead
 from packages.database.normalize import PropertyKind, TransactionKind, normalize_locality
+
+
+@dataclass(frozen=True)
+class RuntimeAgentConfig:
+    version: int
+    greeting: str
+    fallback_language: str
+    office_volume: float
+    voice_model: str
+    voice_speaker: str
+    voice_pace: float
+    kannada_style: str
+    personality: str
+    rules: str
 
 
 @dataclass(frozen=True)
@@ -123,3 +137,43 @@ class PostgresInventory:
                     term in doc.title.casefold() or term in doc.content.casefold() for term in terms
                 )
             ]
+
+    def load_active_config(self) -> RuntimeAgentConfig | None:
+        """Load the latest active AI configuration revision from PostgreSQL, if any."""
+        with self._session_factory() as db:
+            row = db.scalar(
+                select(AgentConfig)
+                .where(AgentConfig.active.is_(True))
+                .order_by(AgentConfig.version.desc())
+            )
+            if row is None:
+                return None
+            return RuntimeAgentConfig(
+                version=row.version,
+                greeting=row.greeting,
+                fallback_language=row.fallback_language,
+                office_volume=row.office_volume,
+                voice_model=row.voice_model,
+                voice_speaker=row.voice_speaker,
+                voice_pace=row.voice_pace,
+                kannada_style=row.kannada_style,
+                personality=row.personality,
+                rules=row.rules,
+            )
+
+    def save_lead(self, lead: LeadRecord, *, source_room: str = "") -> str:
+        """Persist a captured buyer/seller/lessor lead into PostgreSQL."""
+        with self._session_factory() as db:
+            row = PropertyLead(
+                intent=lead.intent,
+                property_type=lead.property_type,
+                locality=lead.locality,
+                amount_inr=lead.amount_inr,
+                raw_expression=lead.raw_expression,
+                bedrooms=lead.bedrooms,
+                source_room=source_room,
+                status="new",
+            )
+            db.add(row)
+            db.commit()
+            return row.id

@@ -50,6 +50,7 @@ import {
   type AuthSession,
   type ThemePreference,
 } from "./auth";
+import { AgentConfigPanel } from "./AgentConfigPanel";
 import { DashboardPanel } from "./DashboardPanel";
 import { Orb } from "./Orb";
 import { PropertiesPanel } from "./PropertiesPanel";
@@ -423,6 +424,10 @@ function App() {
           <FileText />
           <span>Properties & docs</span>
         </button>
+        <button title="AI Config & Leads" onClick={() => setPanel("AI config")}>
+          <SlidersHorizontal />
+          <span>AI config & leads</span>
+        </button>
         <button title="Team & Account" onClick={() => setPanel("Account")}>
           <Settings2 />
           <span>{authSession ? "Team & account" : "Employee sign in"}</span>
@@ -770,6 +775,9 @@ function App() {
               ))}
             {panel === "Properties" && (
               <PropertiesPanel session={authSession} />
+            )}
+            {panel === "AI config" && (
+              <AgentConfigPanel session={authSession} />
             )}
             {panel === "Account" && (
               <DashboardPanel
