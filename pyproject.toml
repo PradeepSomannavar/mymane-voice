@@ -10,6 +10,10 @@ dependencies = [
  "livekit-api>=1",
  "numpy>=2,<3",
  "onnxruntime>=1.19,<2",
+ "sqlalchemy>=2.0,<3",
+ "alembic>=1.14,<2",
+ "psycopg[binary]>=3.2,<4",
+ "argon2-cffi>=23.1,<26",
 ]
 [dependency-groups]
 dev = ["pytest", "httpx", "ruff", "mypy"]
