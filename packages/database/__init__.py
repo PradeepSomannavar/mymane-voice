@@ -8,6 +8,7 @@ from packages.database.models import (
     EmployeeCredential,
     EmployeeInvitation,
     EmployeeSession,
+    PasswordResetToken,
 )
 from packages.database.session import create_session_factory, get_engine
 
@@ -19,6 +20,7 @@ __all__ = [
     "EmployeeCredential",
     "EmployeeInvitation",
     "EmployeeSession",
+    "PasswordResetToken",
     "create_session_factory",
     "get_engine",
 ]

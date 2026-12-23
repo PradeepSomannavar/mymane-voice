@@ -11,6 +11,9 @@ import hashlib
 import json
 import os
 import secrets
+import urllib.error
+import urllib.parse
+import urllib.request
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -30,7 +33,9 @@ from packages.database.models import (
     EmployeeCredential,
     EmployeeInvitation,
     EmployeeSession,
+    PasswordResetToken,
     RoleName,
+    ThemeChoice,
     utcnow,
 )
 from packages.database.session import create_session_factory, database_url, get_engine
@@ -38,6 +43,9 @@ from packages.database.session import create_session_factory, database_url, get_
 HASHER = PasswordHasher()
 INVITE_TTL_HOURS = 24
 SESSION_TTL_HOURS = 12
+PASSWORD_RESET_TTL_MINUTES = 60
+RECORDING_PLAYBACK_ROLES: tuple[str, ...] = ("owner", "manager", "qa")
+GOOGLE_ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
 
 
 @dataclass(frozen=True)
@@ -48,14 +56,45 @@ class VerifiedGoogleIdentity:
 
 
 GoogleVerifier = Callable[[str], VerifiedGoogleIdentity]
+ResetDispatcher = Callable[[str, str], None]
+
+
+def verify_google_claims(claims: dict[str, Any], expected_client_id: str) -> VerifiedGoogleIdentity:
+    """Validate verified Google OpenID Connect ID-token claims against the configured client ID."""
+    if not expected_client_id:
+        raise HTTPException(503, "Google OpenID Connect client ID is not configured.")
+    if claims.get("aud") != expected_client_id:
+        raise HTTPException(401, "Google token audience mismatch.")
+    if claims.get("iss") not in GOOGLE_ISSUERS:
+        raise HTTPException(401, "Google token issuer mismatch.")
+    sub = str(claims.get("sub") or "").strip()
+    email = str(claims.get("email") or "").strip()
+    verified_raw = claims.get("email_verified")
+    email_verified = verified_raw is True or str(verified_raw).lower() == "true"
+    if not sub or not email:
+        raise HTTPException(401, "Google token is missing required identity fields.")
+    return VerifiedGoogleIdentity(sub=sub, email=email, email_verified=email_verified)
 
 
 def _default_google_verifier(id_token: str) -> VerifiedGoogleIdentity:
-    """Placeholder until Deliverable 1b wires live Google OIDC JWKS verification."""
-    raise HTTPException(
-        503,
-        "Google OpenID Connect verifier is not configured in this environment.",
-    )
+    client_id = os.getenv("GOOGLE_OIDC_CLIENT_ID", "").strip()
+    if not client_id:
+        raise HTTPException(
+            503,
+            "Google OpenID Connect verifier is not configured. Set GOOGLE_OIDC_CLIENT_ID.",
+        )
+    query = urllib.parse.urlencode({"id_token": id_token})
+    url = f"https://oauth2.googleapis.com/tokeninfo?{query}"
+    try:
+        with urllib.request.urlopen(url, timeout=10) as resp:
+            claims = json.loads(resp.read().decode("utf-8"))
+    except (urllib.error.URLError, OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(401, "Could not verify Google OpenID Connect token.") from exc
+    return verify_google_claims(claims, client_id)
+
+
+def _noop_reset_dispatcher(_email: str, _token: str) -> None:
+    return None
 
 
 def _hash_token(raw: str) -> str:
@@ -229,6 +268,19 @@ class LinkMethodRequest(StrictModel):
     google_id_token: str | None = Field(default=None, min_length=1, max_length=4096)
 
 
+class ThemePreferenceRequest(StrictModel):
+    theme: ThemeChoice
+
+
+class PasswordResetRequestBody(StrictModel):
+    email: str = Field(min_length=3, max_length=320)
+
+
+class PasswordResetConfirmBody(StrictModel):
+    token: str = Field(min_length=8, max_length=256)
+    new_password: str = Field(min_length=12, max_length=256)
+
+
 def get_db() -> Iterator[Session]:
     url = database_url()
     if not url:
@@ -245,6 +297,10 @@ def get_google_verifier() -> GoogleVerifier:
     return _default_google_verifier
 
 
+def get_reset_dispatcher() -> ResetDispatcher:
+    return _noop_reset_dispatcher
+
+
 def get_now() -> datetime:
     return utcnow()
 
@@ -252,6 +308,7 @@ def get_now() -> datetime:
 DbDep = Annotated[Session, Depends(get_db)]
 NowDep = Annotated[datetime, Depends(get_now)]
 GoogleDep = Annotated[GoogleVerifier, Depends(get_google_verifier)]
+ResetDispatchDep = Annotated[ResetDispatcher, Depends(get_reset_dispatcher)]
 
 
 def get_current_employee(
@@ -784,3 +841,148 @@ def activate_with_google(
     db.refresh(employee)
     response.headers["Cache-Control"] = "no-store"
     return {"employee": _employee_view(employee), "sessionToken": token}
+
+
+@router.patch("/api/auth/me/theme")
+def update_theme_preference(
+    body: ThemePreferenceRequest,
+    employee: CurrentEmployee,
+    db: DbDep,
+) -> dict[str, Any]:
+    employee.theme_preference = body.theme
+    _record_audit(
+        db,
+        "employee.theme_updated",
+        actor_id=employee.id,
+        target_id=employee.id,
+        detail={"theme": body.theme},
+    )
+    db.commit()
+    db.refresh(employee)
+    return {"employee": _employee_view(employee)}
+
+
+@router.post("/api/auth/password-reset/request")
+def request_password_reset(
+    body: PasswordResetRequestBody,
+    db: DbDep,
+    now: NowDep,
+    dispatcher: ResetDispatchDep,
+) -> dict[str, Any]:
+    """Issue a single-use recovery token for active password-enabled employees only.
+
+    Never reveals whether an email exists and never provisions a pending/unknown employee.
+    """
+    email = _normalize_email(body.email)
+    employee = db.scalar(select(Employee).where(Employee.email == email))
+    if employee is not None and employee.status == "active":
+        has_password = any(c.method == "password" for c in employee.credentials)
+        if has_password:
+            prior = db.scalars(
+                select(PasswordResetToken).where(
+                    PasswordResetToken.employee_id == employee.id,
+                    PasswordResetToken.status == "pending",
+                )
+            ).all()
+            for old in prior:
+                old.status = "replaced"
+                old.revoked_at = now
+            raw = secrets.token_urlsafe(32)
+            db.add(
+                PasswordResetToken(
+                    employee_id=employee.id,
+                    token_hash=_hash_token(raw),
+                    status="pending",
+                    expires_at=now + timedelta(minutes=PASSWORD_RESET_TTL_MINUTES),
+                    created_at=now,
+                )
+            )
+            _record_audit(
+                db,
+                "password.reset_requested",
+                actor_id=employee.id,
+                target_id=employee.id,
+                detail={"replaced": len(prior)},
+            )
+            db.commit()
+            dispatcher(employee.email, raw)
+    return {"accepted": True}
+
+
+@router.post("/api/auth/password-reset/confirm")
+def confirm_password_reset(
+    body: PasswordResetConfirmBody,
+    db: DbDep,
+    now: NowDep,
+) -> dict[str, Any]:
+    _validate_password(body.new_password)
+    record = db.scalar(
+        select(PasswordResetToken).where(PasswordResetToken.token_hash == _hash_token(body.token))
+    )
+    if record is None:
+        raise HTTPException(400, "Password recovery link is invalid.")
+    if record.status != "pending":
+        raise HTTPException(410, f"Password recovery link is {record.status}.")
+    if _as_utc(record.expires_at) <= now:
+        raise HTTPException(410, "Password recovery link has expired.")
+    employee = record.employee
+    if employee.status != "active":
+        raise HTTPException(403, "Employee account is not active.")
+    cred = next((c for c in employee.credentials if c.method == "password"), None)
+    if cred is None:
+        raise HTTPException(400, "Password recovery is unavailable for this account.")
+
+    cred.password_hash = HASHER.hash(body.new_password)
+    record.status = "used"
+    record.used_at = now
+
+    # Revoke all active sessions on password reset.
+    sessions = db.scalars(
+        select(EmployeeSession).where(
+            EmployeeSession.employee_id == employee.id,
+            EmployeeSession.revoked_at.is_(None),
+        )
+    ).all()
+    for sess in sessions:
+        sess.revoked_at = now
+    _record_audit(
+        db,
+        "password.recovered",
+        actor_id=employee.id,
+        target_id=employee.id,
+        detail={"revokedSessions": len(sessions)},
+    )
+    db.commit()
+    return {"reset": True, "revokedSessions": len(sessions)}
+
+
+@router.get("/api/recordings/{recording_id}/access")
+def check_recording_access(
+    recording_id: str,
+    employee: CurrentEmployee,
+    db: DbDep,
+) -> dict[str, Any]:
+    """Enforce server-side role permissions for private call recording playback."""
+    if employee.role not in RECORDING_PLAYBACK_ROLES:
+        _record_audit(
+            db,
+            "recording.access_denied",
+            actor_id=employee.id,
+            target_id=employee.id,
+            detail={"recordingId": recording_id, "role": employee.role},
+        )
+        db.commit()
+        raise HTTPException(403, "Your role does not permit recording playback.")
+    _record_audit(
+        db,
+        "recording.access_granted",
+        actor_id=employee.id,
+        target_id=employee.id,
+        detail={"recordingId": recording_id, "role": employee.role},
+    )
+    db.commit()
+    return {
+        "recordingId": recording_id,
+        "authorized": True,
+        "role": employee.role,
+    }
