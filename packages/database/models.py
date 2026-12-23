@@ -259,6 +259,64 @@ class PropertyLead(Base):
     bedrooms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     source_room: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="new", index=True)
+    assigned_employee_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("employees.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    customer_id: Mapped[str | None] = mapped_column(
+        String(32),
+        ForeignKey("customer_profiles.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow, index=True
+    )
+
+
+class CustomerProfile(Base):
+    __tablename__ = "customer_profiles"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    phone_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    phone_last4: Mapped[str] = mapped_column(String(4), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    preferred_language: Mapped[str] = mapped_column(String(8), nullable=False, default="kn")
+    preferences_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    owner_employee_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("employees.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+
+class StaffTask(Base):
+    __tablename__ = "staff_tasks"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    idempotency_key: Mapped[str] = mapped_column(
+        String(120), unique=True, nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(24), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="open", index=True)
+    customer_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("customer_profiles.id", ondelete="SET NULL"), nullable=True
+    )
+    lead_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("property_leads.id", ondelete="SET NULL"), nullable=True
+    )
+    assigned_employee_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("employees.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    source_room: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, index=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
     )

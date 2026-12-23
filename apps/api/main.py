@@ -12,6 +12,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from apps import config
 from apps.api.agent_config import router as agent_config_router
+from apps.api.customers import router as customers_router
 from apps.api.onboarding import router as onboarding_router
 from apps.api.properties import router as properties_router
 
@@ -20,6 +21,7 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost
 app.include_router(onboarding_router)
 app.include_router(properties_router)
 app.include_router(agent_config_router)
+app.include_router(customers_router)
 last_call = -100.0
 LOCAL = os.getenv("MYMANE_LOCAL") == "1" and os.getenv("LIVEKIT_URL") == "ws://127.0.0.1:7880"
 

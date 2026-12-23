@@ -5,6 +5,7 @@ from packages.database.models import (
     AgentConfig,
     AuditEvent,
     Base,
+    CustomerProfile,
     Employee,
     EmployeeCredential,
     EmployeeInvitation,
@@ -13,6 +14,7 @@ from packages.database.models import (
     PasswordResetToken,
     Property,
     PropertyLead,
+    StaffTask,
 )
 from packages.database.session import create_session_factory, get_engine
 
@@ -21,6 +23,7 @@ __all__ = [
     "AgentConfig",
     "AuditEvent",
     "Base",
+    "CustomerProfile",
     "Employee",
     "EmployeeCredential",
     "EmployeeInvitation",
@@ -29,6 +32,7 @@ __all__ = [
     "PasswordResetToken",
     "Property",
     "PropertyLead",
+    "StaffTask",
     "create_session_factory",
     "get_engine",
 ]
