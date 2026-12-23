@@ -51,6 +51,7 @@ import {
   type ThemePreference,
 } from "./auth";
 import { AgentConfigPanel } from "./AgentConfigPanel";
+import { CallHistoryPanel } from "./CallHistoryPanel";
 import { DashboardPanel } from "./DashboardPanel";
 import { Orb } from "./Orb";
 import { PropertiesPanel } from "./PropertiesPanel";
@@ -428,6 +429,10 @@ function App() {
           <SlidersHorizontal />
           <span>AI config & leads</span>
         </button>
+        <button title="Call History" onClick={() => setPanel("Call history")}>
+          <History />
+          <span>Call history</span>
+        </button>
         <button title="Team & Account" onClick={() => setPanel("Account")}>
           <Settings2 />
           <span>{authSession ? "Team & account" : "Employee sign in"}</span>
@@ -778,6 +783,9 @@ function App() {
             )}
             {panel === "AI config" && (
               <AgentConfigPanel session={authSession} />
+            )}
+            {panel === "Call history" && (
+              <CallHistoryPanel session={authSession} />
             )}
             {panel === "Account" && (
               <DashboardPanel
