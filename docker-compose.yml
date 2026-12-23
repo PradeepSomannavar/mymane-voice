@@ -1,0 +1,22 @@
+# Dedicated local PostgreSQL for M2 development (bound to loopback only).
+# M1 browser playground runs without Docker. Never commit production credentials.
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mymane_voice}
+      POSTGRES_USER: ${POSTGRES_USER:-mymane}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mymane_local_dev}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - mymane_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mymane} -d ${POSTGRES_DB:-mymane_voice}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  mymane_pgdata:

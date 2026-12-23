@@ -11,9 +11,11 @@ from livekit import api
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from apps import config
+from apps.api.onboarding import router as onboarding_router
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+app.include_router(onboarding_router)
 last_call = -100.0
 LOCAL = os.getenv("MYMANE_LOCAL") == "1" and os.getenv("LIVEKIT_URL") == "ws://127.0.0.1:7880"
 

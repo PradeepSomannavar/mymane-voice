@@ -57,7 +57,7 @@ Only administrators can invite an employee or create a pending employee account.
 
 M2 offers direct Google OpenID Connect and email/password. Both methods resolve to an internal employee ID. Roles, account status and audit history belong to that employee. An employee can use one method without configuring the other.
 
-Proposed linking rule for review — require an authenticated employee to confirm a second method before linking it. Never merge accounts solely because their email addresses match. Keep enrollment separate from sign-in.
+Approved linking rule (decision 52) — require an authenticated employee to confirm a second method before linking it. Never merge accounts solely because their email addresses match. Keep enrollment separate from sign-in.
 
 ## Python backend
 
