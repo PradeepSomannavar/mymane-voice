@@ -18,6 +18,7 @@ from livekit.agents import (
     BuiltinAudioClip,
     JobContext,
     cli,
+    room_io,
 )
 from livekit.agents.utils.audio import audio_frames_from_file
 from livekit.plugins import openai, sarvam, silero
@@ -45,7 +46,8 @@ from apps.agent.behavior import (
     trial_reply,
     with_progress,
 )
-from apps.agent.language import NAMES, requested
+from apps.agent.isolator import IsolatorMode, IsolatorStatus, create_isolator
+from apps.agent.language import NAMES, resolve_language
 from apps.agent.profile import PROFILE
 from apps.agent.pronounce import speech_chunks
 from apps.agent.trial import TrialActions
@@ -150,8 +152,9 @@ class Ananya(Agent):
             ],
         )
         self.voice = voice
-        self.detected = None
-        self.locked = None
+        self.detected: str | None = None
+        self.locked: str | None = None
+        self.explicit_lock = False
         self.wait = 0
         self.pace = V.pace
         self.interruptions = 0
@@ -216,7 +219,9 @@ class Ananya(Agent):
 
     async def on_user_turn_completed(self, turn_ctx, new_message):
         text = new_message.text_content or ""
-        target = requested(text) or self.locked or self.detected
+        target, self.explicit_lock = resolve_language(
+            text, self.locked, self.explicit_lock, self.detected
+        )
         self.started = asyncio.get_running_loop().time()
         self.sent = set()
         self.goodbye = target == "kn" and kannada_goodbye(text)
@@ -335,7 +340,7 @@ async def entry(ctx: JobContext):
     def language(ev):
         if ev.is_final and ev.language:
             lang = str(ev.language).split("-")[0].lower()
-            if lang in NAMES and assistant.detected is None:
+            if lang in NAMES:
                 assistant.detected = lang
 
     @session.on("conversation_item_added")
@@ -379,7 +384,37 @@ async def entry(ctx: JobContext):
     session.on("user_state_changed")(idle.changed)
     session.on("agent_state_changed")(idle.changed)
     session.on("close")(idle.close)
-    await session.start(agent=assistant, room=ctx.room, record=False)
+
+    mode = config.voice_isolator_mode()
+    iso_mode: IsolatorMode = (
+        "agent" if mode == "agent" else "voicebot" if mode == "voicebot" else "off"
+    )
+    isolator = create_isolator(
+        mode,
+        config.voice_isolator_dir(),
+        on_bypass=lambda reason: send(
+            isolation=IsolatorStatus(
+                mode=iso_mode,
+                active=False,
+                bypassed=True,
+                reason=reason,
+            ).as_dict()
+        ),
+    )
+    if isolator is not None:
+        ctx.add_shutdown_callback(isolator.aclose)
+        await isolator.prepare_async()
+
+    room_options = room_io.RoomOptions(
+        audio_input=room_io.AudioInputOptions(
+            sample_rate=16000,
+            num_channels=1,
+            frame_size_ms=50,
+            auto_gain_control=False,
+            noise_cancellation=isolator if isolator and isolator.enabled else None,
+        )
+    )
+    await session.start(agent=assistant, room=ctx.room, room_options=room_options, record=False)
     if PROFILE.office_volume:
         player = BackgroundAudioPlayer(
             ambient_sound=AudioConfig(office_bed(), volume=PROFILE.office_volume, fade_in=0.4)
@@ -389,7 +424,12 @@ async def entry(ctx: JobContext):
             await player.start(room=ctx.room)
         except (OSError, RuntimeError, PublishTrackError):
             logging.getLogger(__name__).warning("Office audio unavailable, continuing with speech")
-    send(ready=True)
+    iso_status = (
+        isolator.status.as_dict()
+        if isolator is not None
+        else IsolatorStatus(mode="off", active=False, bypassed=False).as_dict()
+    )
+    send(ready=True, isolation=iso_status)
     await session.say(PROFILE.greeting)
 
 

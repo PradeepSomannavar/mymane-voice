@@ -777,6 +777,7 @@ dependencies = [
     { name = "livekit-agents", extra = ["openai", "sarvam", "silero"] },
     { name = "livekit-api" },
     { name = "numpy" },
+    { name = "onnxruntime" },
     { name = "python-dotenv" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -795,6 +796,7 @@ requires-dist = [
     { name = "livekit-agents", extras = ["openai", "sarvam", "silero"], specifier = ">=1.5,<2" },
     { name = "livekit-api", specifier = ">=1" },
     { name = "numpy", specifier = ">=2,<3" },
+    { name = "onnxruntime", specifier = ">=1.19,<2" },
     { name = "python-dotenv", specifier = ">=1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.34" },
 ]

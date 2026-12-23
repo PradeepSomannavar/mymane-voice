@@ -39,6 +39,7 @@ import {
   clock,
   cost,
   scenarios,
+  type IsolationStatus,
   type Line,
   type Usage,
   type Status,
@@ -83,6 +84,7 @@ function App() {
     [paused, pause] = useState(false),
     [mute, setMute] = useState(false);
   const [speechStart, setSpeechStart] = useState<number>();
+  const [isolation, setIsolation] = useState<IsolationStatus>();
   const [phase, setPhase] = useState("Ready");
   const [elapsed, tick] = useState(0),
     [level, signal] = useState(0);
@@ -134,6 +136,7 @@ function App() {
   }
   function reset() {
     setSpeechStart(undefined);
+    setIsolation(undefined);
     secs.current = 0;
     tick(0);
     log.current = [];
@@ -196,6 +199,14 @@ function App() {
           if (e.ended) return stop();
           if (e.callerSpeaking != null)
             setSpeechStart(e.callerSpeaking ? secs.current : undefined);
+          if (e.isolation) {
+            setIsolation(e.isolation);
+            if (e.isolation.bypassed) {
+              warn(
+                `Voice isolation (${e.isolation.mode}) bypassed: ${e.isolation.reason || "using unfiltered microphone audio."}`,
+              );
+            }
+          }
           if (e.role && e.text) append(e.role, e.text);
           if (e.usage) meter(e.usage);
           if (e.latency != null) speed(e.latency);
@@ -621,6 +632,27 @@ function App() {
                     Model
                     <b>{live ? status?.model || "Unavailable" : "Scripted"}</b>
                   </div>
+                  {live && (
+                    <div className="row">
+                      <Mic />
+                      Isolation
+                      <b>
+                        {isolation
+                          ? isolation.bypassed
+                            ? `Bypassed (${isolation.mode})`
+                            : isolation.active
+                              ? `${isolation.mode} · active`
+                              : "Off"
+                          : status?.voiceIsolator
+                            ? status.voiceIsolator.mode === "off"
+                              ? "Off"
+                              : status.voiceIsolator.ready
+                                ? `${status.voiceIsolator.mode} · ready`
+                                : `${status.voiceIsolator.mode} · missing model`
+                            : "Unavailable"}
+                      </b>
+                    </div>
+                  )}
                 </div>
               </article>
               <article>

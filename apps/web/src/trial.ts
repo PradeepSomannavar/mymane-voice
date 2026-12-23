@@ -13,12 +13,22 @@ type Rates = Record<
   "ROOM_MIN" | "STT_MIN" | "TTS_1K" | "INPUT_1M" | "OUTPUT_1M",
   number
 >;
+export type IsolationStatus = {
+  mode: string;
+  active: boolean;
+  bypassed: boolean;
+  reason?: string;
+};
 export type Status = {
   local: boolean;
   provider: string;
   model: string;
   missing: string[];
   rates: Rates | null;
+  voiceIsolator?: {
+    mode: string;
+    ready: boolean;
+  };
 };
 export type EventData = Partial<Line> & {
   usage?: Usage;
@@ -28,6 +38,7 @@ export type EventData = Partial<Line> & {
   ready?: boolean;
   callerSpeaking?: boolean;
   ended?: boolean;
+  isolation?: IsolationStatus;
 };
 export function cost(u: Usage, seconds: number, r: Rates) {
   return (

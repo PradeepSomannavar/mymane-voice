@@ -25,6 +25,56 @@ COMMAND = (
 )
 
 
+KN_WORDS = re.compile(r"[\u0C80-\u0CFF]+")
+DEV_WORDS = re.compile(r"[\u0900-\u097F]+")
+MR_CUES = re.compile(r"आहे|नाही|हवा|हवी|पाहिजे|भाड|माझ|तुम्ह|मला|मध्ये|पर्यंत|बोल|सांगा")
+HI_CUES = re.compile(r"है|हैं|नहीं|चाहिए|किराय|मेरा|मुझे|आप|में|तक|बेचना|खरीदना")
+
+
+def script_language(text: str, stt_hint: str | None = None) -> str | None:
+    """Detect a clear non-Latin script turn (Kannada, Hindi, or Marathi)."""
+    kn = len(KN_WORDS.findall(text))
+    dev = len(DEV_WORDS.findall(text))
+    if kn >= 2 and kn >= dev:
+        return "kn"
+    if dev >= 2 and dev > kn:
+        if stt_hint in ("hi", "mr"):
+            return stt_hint
+        if MR_CUES.search(text) and not HI_CUES.search(text):
+            return "mr"
+        return "hi"
+    return None
+
+
+def resolve_language(
+    text: str,
+    locked: str | None,
+    explicit_lock: bool,
+    detected: str | None,
+) -> tuple[str | None, bool]:
+    """Select reply language without letting stray English noise trap an Indian-language caller.
+
+    Rules:
+    - Explicit requests (`requested(text)`) always switch and set `explicit_lock=True`.
+    - Borrowed English words or Latin-only turns never switch away from an Indian language.
+    - A clear native-script phrase (Kannada/Hindi/Marathi) can recover from an accidental
+      auto-detected lock (such as background English chatter during the greeting).
+    """
+    if req := requested(text):
+        return req, True
+    native = script_language(text, detected)
+    if locked is None:
+        return native or detected, False
+    if (
+        not explicit_lock
+        and native
+        and native != locked
+        and (locked == "en" or len(KN_WORDS.findall(text)) + len(DEV_WORDS.findall(text)) >= 3)
+    ):
+        return native, False
+    return locked, explicit_lock
+
+
 def requested(text: str) -> str | None:
     text = re.sub(r"[.,!?।…\s]+", " ", text.casefold()).strip()
     for code, aliases in ALIASES.items():
