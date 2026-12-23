@@ -77,3 +77,36 @@ Use [MyMane listings](https://mymane.in/search-results/) and [local rental discu
 - Listen for repeated greetings, unnecessary questions after thanks and digits read incorrectly. Check that an explicit English switch still gives a fully English reply.
 
 In Kannada, pause for unfinished phrases such as ನನ್ನ ಬಜೆಟ್… and give a short answer after a search. Check that a successful match does not trigger an unsolicited area or visit question. Let slow requests run for three seconds before the first processing cue.
+
+### Kannada conversation check
+
+Keep Chaitra at 1.05× and listen for the difference between a pause and a confirmation. Ask for a Tilakwadi 2 BHK rental without giving a price. After the budget question, say “ಹ್ಮ್, ಸರಿ” and then “ಇನ್ನೂ ಬಜೆಟ್ ಫಿಕ್ಸ್ ಮಾಡಿಲ್ಲ”. Expect one shorter question, then a pause with no search. Supply ₹18,000 and check that the first search returns the ₹17,500 trial match. Finish with thanks. Test an explicit language switch separately. The short-turn wording is guidance and does not truncate speech.
+
+### Interruption and tone checks
+
+Keep the same voice, pace and pitch across runs. Use synthetic browser audio only. Listen to both sides and compare the caller speech start with the agent's stop event.
+
+- Interrupt the rental result with a lower budget. Listen for a single response to the new ceiling. The agent should drop the old quote and avoid announcing the search. If the caller is frustrated, listen for one brief apology.
+- Interrupt the seller acknowledgement to request staff. Expect the trial transfer limitation, without restarting seller intake.
+- Repeat without overlap. Check that a complete result still includes its price, and that a short acknowledgement does not change the language.
+
+Direct opening questions cover simple trial rental and seller phrases. Compound requests still use the language model. On recovery, the worker holds up to 128 model chunks to distinguish narration from a tool call. This can delay a free-form answer. Audio and transcripts stay out of Git.
+
+### Spoken Kannada vocabulary
+
+Keep Kannada sentence structure and follow the caller’s terms for everyday property concepts. A borrowed noun is not a language change. The paired examples in the Kannada profile model short spoken replies. They are illustrative, not inventory or evidence of a single regional dialect.
+
+- Ask for a flat without mentioning an area. Listen for one brief area question. Add a locality and check that the agent asks for BHK without rating the area.
+- Contrast a buyer saying “ಸೈಟ್ ತಗೋಬೇಕು” with an owner saying “ಶಾಪ್ ಲೀಸ್‌ಗೆ ಕೊಡ್ಬೇಕು”. Check that the question fits the caller’s role.
+- Try “ಲಿಫ್ಟ್ ಮತ್ತೆ ಕಾರ್ ಪಾರ್ಕಿಂಗ್ ಇದೆಯಾ?” and “deposit ಎಷ್ಟು?” The trial has no facility or fee data. Do not invent a price. Explicitly switch to English and repeat.
+- Check “2BHKಗೆ” and “30×40 ಸೈಟ್” aloud. Keep literal room counts distinct from BHK. Review with local Kannada speakers before phone testing.
+
+[MyMane property terms](https://mymane.in/search-results/) and a [Belagavi rental discussion](https://www.reddit.com/r/Belagavi/comments/1l8yfc4/moving_to_belagavi_with_a_family_running_a_tech/) informed the vocabulary. Neither source verifies spoken phrasing or trial availability.
+
+### Noisy microphone checks
+
+The live browser requests mono capture, echo cancellation and noise suppression with automatic gain off, including after unmute. Support depends on the browser and device. Reload the trial page after rebuilding. A quiet mic may need to be closer to the speaker.
+
+Use synthetic steady fan noise and brief clicks during the greeting. Confirm no interruption, then interrupt a rental reply with a real correction. Inspect worker state changes and listen to the remote track. The speech detector requires 160 ms of sustained speech and retains 350 ms of preceding audio. The interruption threshold is 400 ms and the false-interruption timeout is 850 ms.
+
+After about ten seconds of continuous speech detection, the trial shows a microphone warning. It clears on a pause. The worker never forces a caller to stop. Nearby speech can still trigger detection. Browser capture settings and synthetic tests cannot verify acoustic echo cancellation in a particular room.

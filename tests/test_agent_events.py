@@ -52,6 +52,9 @@ def test_dispatch_and_metrics(monkeypatch):
         )
         handlers["conversation_item_added"](SimpleNamespace(item=item))
         handlers["session_usage_updated"](SimpleNamespace(usage=SimpleNamespace(model_usage=[])))
+        session.agent_state = "speaking"
+        handlers["user_state_changed"](SimpleNamespace(new_state="speaking"))
+        handlers["user_state_changed"](SimpleNamespace(new_state="listening"))
         await asyncio.sleep(0)
 
     asyncio.run(simulate())
@@ -71,6 +74,7 @@ def test_dispatch_and_metrics(monkeypatch):
     assert session.start.call_args.kwargs["record"] is False
     voice.update_options.assert_any_call(target_language_code="kn-IN")
     packets = [json.loads(c.args[0]) for c in publish.call_args_list]
+    assert packets[-2:] == [{"callerSpeaking": True}, {"callerSpeaking": False}]
     assert packets[0] == {"ready": True}
     assert packets[1] == {"role": "assistant", "text": "sample", "latency": 0.6, "ttft": 0.15}
     assert packets[2]["usage"]["input"] == 0
@@ -93,3 +97,19 @@ def test_sarvam_single_key(monkeypatch):
     constructor.assert_called_once_with(
         model="sarvam-105b-conversations", base_url="https://api.sarvam.ai/v2"
     )
+
+
+def test_noise_guard_keeps_voice_interruptions(monkeypatch):
+    load = Mock()
+    session = Mock()
+    monkeypatch.setattr(main.silero.VAD, "load", load)
+    monkeypatch.setattr(main.sarvam, "STT", Mock())
+    monkeypatch.setattr(main, "model", Mock())
+    monkeypatch.setattr(main, "AgentSession", session)
+    main.make_session(Mock())
+    thresholds = load.call_args.kwargs
+    assert thresholds["activation_threshold"] > thresholds["deactivation_threshold"]
+    assert thresholds["prefix_padding_duration"] >= thresholds["min_speech_duration"] > 0.1
+    options = session.call_args.kwargs["turn_handling"]["interruption"]
+    assert options["enabled"] and options["resume_false_interruption"]
+    assert 0.3 <= options["min_duration"] < options["false_interruption_timeout"]

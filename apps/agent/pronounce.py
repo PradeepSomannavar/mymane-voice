@@ -341,21 +341,34 @@ def spoken(text: str, lang: str) -> str:
             return m[0]
         return number(int(value), lang) + " " + unit[4]
 
+    def measure_bhk(count):
+        digit = ("", "ಒನ್", "ಟೂ", "ತ್ರೀ", "ಫೋರ್", "ಫೈವ್", "ಸಿಕ್ಸ್", "ಸೆವೆನ್", "ಎಯ್ಟ್", "ನೈನ್")[count]
+        return (
+            digit
+            + " "
+            + (PROFILE.pronunciations["BHK"].kn if "BHK" in PROFILE.pronunciations else "ಬಿ ಎಚ್ ಕೆ")
+        )
+
     def measure(m):
         if len(m[0]) > 40:
             return m[0]
         count = int(m[1].replace(",", ""))
         n = number(count, lang)
         suffix = m[2].lower()
-        if lang == "kn" and suffix == "bhk" and 1 <= count <= 9:
-            digit = ("", "ಒನ್", "ಟೂ", "ತ್ರೀ", "ಫೋರ್", "ಫೈವ್", "ಸಿಕ್ಸ್", "ಸೆವೆನ್", "ಎಯ್ಟ್", "ನೈನ್")[count]
-            return digit + " BHK"
         if suffix.startswith(("x", "×")):
             return f"{n} {unit[6]} {number(int(suffix[1:]), lang)}"
         if suffix == "%":
             return unit[7] + " " + n if lang == "kn" else n + " " + unit[7]
         return n + " " + ("BHK" if suffix == "bhk" else unit[5])
 
+    if lang == "kn":
+        # Keep the Kannada case ending attached to the spoken final letter.
+        text = re.sub(
+            r"(?<![\w.,])([1-9])\s*(?:bhk|ಬಿ[. ]*(?:ಎಚ್|ಹೆಚ್)[‌ .]*ಕೆ)(?:‌|-)?(ಗೆ|ನಲ್ಲಿ|ಯಲ್ಲಿ|ನ|ಗಾಗಿ)?(?![a-z0-9])",
+            lambda m: measure_bhk(int(m[1])) + (m[2] or ""),
+            text,
+            flags=re.IGNORECASE,
+        )
     text = MEASURE.sub(measure, AMOUNT.sub(money, text))
     if lang == "kn":
         text = re.sub(

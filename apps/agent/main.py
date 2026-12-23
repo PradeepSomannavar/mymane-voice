@@ -29,11 +29,19 @@ from apps.agent.behavior import (
     Silence,
     T,
     V,
+    budget_pause,
     clean,
     delivery,
     endpoint,
+    intake_question,
     kannada_goodbye,
     kannada_turn,
+    listening_cue,
+    property_question,
+    quiet_tool_turn,
+    rental_answer,
+    repair_cue,
+    revised_budget,
     trial_reply,
     with_progress,
 )
@@ -74,7 +82,14 @@ def make_session(voice: sarvam.TTS):
         user_away_timeout=None,
         stt=sarvam.STT(language="unknown"),
         tts=voice,
-        vad=silero.VAD.load(),
+        # Require sustained speech, retain the onset and release short noise tails.
+        vad=silero.VAD.load(
+            activation_threshold=0.65,
+            deactivation_threshold=0.50,
+            min_speech_duration=0.16,
+            min_silence_duration=0.38,
+            prefix_padding_duration=0.35,
+        ),
         llm=model(),
     )
 
@@ -106,7 +121,8 @@ BASE = (
     For lease enquiries first clarify offering vs seeking unless already clear. Never assume a flat.
     Distinguish buyers, sellers, renters and owners offering a lease. Never imply a search for unsupported inventory.
     Use only returned active listings. Never quote a withdrawn property. Clear unrelated filters on intent changes.
-    For a seller call seller_intake with the stated price, converting lakh or crore to full rupees.
+    For a seller with a clear asking price call seller_intake immediately. One lakh is 100000 INR.
+    Multiply the lakh count by 100000 or crore count by 10000000. Check the zeros before calling.
     Ask for clarification if an amount or period is uncertain. Never use a rent budget as a sale price.
     For any visit request call check_visit before answering. Do not book.
     On explicit human or callback requests call staff_request immediately with handover or callback.
@@ -140,6 +156,9 @@ class Ananya(Agent):
         self.pace = V.pace
         self.interruptions = 0
         self.closing = False
+        self.recovering = False
+        self.just_searched = False
+        self.short_reply: str | None = None
         self.goodbye = False
         self.overlap = False
         self.started = time.monotonic()
@@ -155,20 +174,34 @@ class Ananya(Agent):
                 and event.alternatives
             ):
                 text = event.alternatives[0].text
-                if (self.overlap or self.session.agent_state == "speaking") and clean(text) in ACK:
+                if (self.overlap or self.session.agent_state == "speaking") and (
+                    clean(text) in ACK or listening_cue(text)
+                ):
                     continue
                 self.session.update_options(endpointing_opts={"min_delay": endpoint(text)})
             yield event
 
     async def llm_node(self, chat_ctx, tools, model_settings):
+        if self.short_reply:
+            yield self.short_reply
+            return
         if self.goodbye:
             yield "ಆಯ್ತು, ಧನ್ಯವಾದಗಳು."
             return
         if self.locked == "kn" and (reply := trial_reply(chat_ctx.items)):
+            self.just_searched = (
+                next(
+                    (m.name for m in reversed(chat_ctx.items) if m.type == "function_call_output"),
+                    None,
+                )
+                == "rentals"
+            )
             line, self.closing = reply
             yield line
             return
         stream = Agent.default.llm_node(self, chat_ctx, tools, model_settings)
+        if self.recovering:
+            stream = quiet_tool_turn(stream)
         async with aclosing(
             with_progress(stream, self.locked or PROFILE.fallback_language, self.started, self.sent)
         ) as parts:
@@ -187,9 +220,38 @@ class Ananya(Agent):
         self.started = asyncio.get_running_loop().time()
         self.sent = set()
         self.goodbye = target == "kn" and kannada_goodbye(text)
+        self.short_reply = budget_pause(text, turn_ctx.items) if target == "kn" else None
+        previous = next(
+            (m for m in reversed(turn_ctx.items) if m.type == "message" and m.role == "assistant"),
+            None,
+        )
+        opening = not any(
+            m.type == "message" and m.role == "user" and m.id != new_message.id
+            for m in turn_ctx.items
+        )
+        if target == "kn" and not self.short_reply:
+            self.short_reply = property_question(text)
+        if target == "kn" and opening:
+            self.short_reply = intake_question(text) or self.short_reply
+        can_correct = self.just_searched
+        self.just_searched = False
+        if (
+            target == "kn"
+            and can_correct
+            and self.actions.filters
+            and (amount := revised_budget(text))
+        ):
+            locality, beds, _ = self.actions.filters
+            result = await self.actions.rentals(locality, beds, amount)
+            self.short_reply = rental_answer(text, result)
+            self.just_searched = True
         self.closing = self.goodbye
         pace, cue, self.wait = delivery(text)
-        if self.interruptions >= 2:
+        interrupted = previous is not None and getattr(previous, "interrupted", False)
+        self.recovering = target == "kn" and (interrupted or repair_cue(text))
+        if interrupted:
+            cue += " Caller interrupted. Drop the unfinished line. Answer their new point first, using corrected facts. Never restart the greeting."
+        elif self.interruptions >= 2:
             cue += " Keep the next answer particularly brief."
         if pace != self.pace:
             if self.voice is not None:
@@ -207,12 +269,11 @@ class Ananya(Agent):
         if target == "kn":
             instructions += "\n" + PROFILE.kannada_style
             instructions += (
-                "\nAfter a tool, explain the outcome in one short line. Never translate tool labels literally."
-                " Seller example: ಬೆಲೆ ನೋಟ್ ಮಾಡಿದ್ದೀನಿ. ಇನ್ನೂ ಜಾಹೀರಾತು ಹಾಕಿಲ್ಲ."
-                " For staff requests stop intake. After staff_request explain only the relevant limitation:"
-                " ಇದು ಟೆಸ್ಟ್ ಕಾಲ್. ಇಲ್ಲಿಂದ ಆಫೀಸಿಗೆ ಕನೆಕ್ಟ್ ಮಾಡೋಕಾಗಲ್ಲ."
-                " For callback: ಇದು ಟೆಸ್ಟ್ ಕಾಲ್. ನಮ್ಮ ಟೀಮ್‌ಗೆ ಮೆಸೇಜ್ ಹೋಗಿಲ್ಲ, ಕಾಲ್ ಬರಲ್ಲ."
-                " No further question. Answer honestly if asked whether you're AI."
+                "\nKeep under 30 words. Ask at most one question. Never guess gender."
+                " Don't summarize the enquiry before asking. If just the rent ceiling is missing,"
+                " say only ತಿಂಗಳಿಗೆ ಎಷ್ಟರೊಳಗೆ ನೋಡೋಣ? If unclear, confirm only what is uncertain."
+                " At most two budget questions. If undecided accept immediately and stop."
+                " Do not claim availability before a search. Without a budget never search. No further questions after a refusal or wrong number."
             )
             instructions += "\n" + kannada_turn(text, self.actions.seller_price)
         if self.instructions != instructions:
@@ -310,6 +371,7 @@ async def entry(ctx: JobContext):
 
     @session.on("user_state_changed")
     def overlap(event):
+        send(callerSpeaking=event.new_state == "speaking")
         if event.new_state == "speaking":
             assistant.overlap = session.agent_state == "speaking"
 

@@ -264,6 +264,7 @@ def test_kannada_followups():
     assert "ಪಾರ್ಕಿಂಗ್" in b.kannada_turn("ಪಾರ್ಕಿಂಗ್ ಇದೆಯಾ?", None)
     assert "ಕೊಡ್ತಿದ್ದೀರಾ" in b.kannada_turn("ಲೀಸ್ ಬಗ್ಗೆ ಕೇಳಬೇಕಿತ್ತು", None)
     assert b.kannada_goodbye("ಸರಿ, ಥ್ಯಾಂಕ್ಸ್.")
+    assert b.kannada_goodbye("Okay, thanks.")
     assert not b.kannada_goodbye("ಥ್ಯಾಂಕ್ಸ್, ಇನ್ನೊಂದು ಪ್ರಶ್ನೆ")
 
 
@@ -311,3 +312,142 @@ def test_rental_answer_uses_actual_result_and_stops():
     result.output = search("Tilakwadi", 2, 16000)
     answer, _ = b.trial_reply([caller, result])
     assert "ಸಿಗ್ತಿಲ್ಲ" in answer and "17500" not in answer and "?" not in answer
+
+
+@pytest.mark.parametrize("cue", ["ಹ್ಮ್, ಸರಿ.", "ಹೂಂ", "hmm", "ಹಾಂ", "ஹ்ம்ம், சரி."])
+def test_thinking_pause(cue):
+    assert b.endpoint(cue) == b.T.hesitation
+    assert b.delivery(cue)[0] == 1.05
+    assert "acknowledgement" in b.kannada_turn(cue, None)
+
+
+def test_confirmation_and_details_are_not_hesitation():
+    assert b.endpoint("ಹೌದು") == b.T.quick
+    assert not b.listening_cue("ಹ್ಮ್, ಹದಿನೆಂಟು ಸಾವಿರ")
+    assert not b.listening_cue("ಹೌದಾ?")
+
+
+def test_budget_pause_respects_the_last_question():
+    def reply(line):
+        return SimpleNamespace(type="message", role="assistant", text_content=line)
+
+    first = reply("ತಿಂಗಳಿಗೆ ನಿಮ್ಮ ಬಜೆಟ್ ಎಷ್ಟಿರಬಹುದು?")
+    second = reply(b.budget_pause("ಹ್ಮ್, ಸರಿ.", [first]))
+    assert second.text_content == "ತಿಂಗಳಿಗೆ ಅಂದಾಜು ಎಷ್ಟು?"
+    for text in ("ಇನ್ನೂ ಬಜೆಟ್ ಫಿಕ್ಸ್ ಮಾಡಿಲ್ಲ.", "ಗೊತ್ತಿಲ್ಲ", "ಹ್ಮ್"):
+        assert b.budget_pause(text, [first, second]) == "ಪರವಾಗಿಲ್ಲ, ಬಜೆಟ್ ಆಮೇಲೆ ನೋಡೋಣ."
+    assert b.budget_pause("ಸರಿ", [first, reply("ಪಾರ್ಕಿಂಗ್ ಬೇಕಾ?")]) is None
+    assert b.budget_pause("ಹೌದು", [reply("ತಿಂಗಳಿಗೆ 18000 ಅಂದ್ರಾ?")]) is None
+    assert b.budget_pause("ಬಜೆಟ್ ಫಿಕ್ಸ್ ಮಾಡಿಲ್ಲ, ಆಫೀಸಿಗೆ ಕನೆಕ್ಟ್ ಮಾಡಿ", [first]) is None
+    assert b.budget_pause("ತಿಂಗಳಿಗೆ ಹದಿನೆಂಟು ಸಾವಿರ", [first, second]) is None
+    assert b.budget_pause("ಗೊತ್ತಿಲ್ಲ", []) is None
+
+
+def test_direct_opening_preserves_other_intents():
+    rental = "ಹಲೋ, ತಿಳಕವಾಡಿ ಸೈಡ್ ಬಾಡಿಗೆಗೆ 2 ಬಿ.ಎಚ್.ಕೆ ಬೇಕಿತ್ತು."
+    for bhk in ("ಬಿ.ಎಚ್.ಕೆ", "ಬಿಹೆಚ್ಕೆ", "ಬಿಎಚ್‌ಕೆ", "BHK", "ಬಿ ಎಚ್ ಕೆ"):
+        assert b.intake_question(rental.replace("ಬಿ.ಎಚ್.ಕೆ", bhk)) == "ತಿಂಗಳಿಗೆ ಎಷ್ಟರೊಳಗೆ ನೋಡೋಣ?"
+    assert b.intake_question("ನನ್ನ ಸೈಟ್ ಮಾರಬೇಕಿತ್ತು.") == "ಎಷ್ಟು ಬೆಲೆ ಅಂದ್ಕೊಂಡಿದ್ದೀರಾ?"
+    for text in (
+        rental + " ಬಜೆಟ್ 18000",
+        rental + " ಪಾರ್ಕಿಂಗ್ ಇದೆಯಾ?",
+        "ನನ್ನ ಸೈಟ್ ಮಾರಬೇಕು, ಕಾಲ್ ಮಾಡಿ",
+        "ತಿಳಕವಾಡಿ ಸೈಡ್ 2 BHK ಬೇಕಿತ್ತು",
+    ):
+        assert b.intake_question(text) is None
+
+
+def test_repair_only_after_frustration():
+    from apps.agent.trial import search
+
+    caller = SimpleNamespace(
+        type="message", role="user", text_content="ನಾನಾಗಲೇ ಹೇಳಿದ್ನಲ್ಲ ಬಜೆಟ್ ಹದಿನಾರು ಸಾವಿರ"
+    )
+    result = SimpleNamespace(
+        type="function_call_output",
+        name="rentals",
+        is_error=False,
+        output=search("Tilakwadi", 2, 16000),
+    )
+    reply, _ = b.trial_reply([caller, result])
+    assert reply.startswith("ಕ್ಷಮಿಸಿ,") and "ಹದಿನಾರು" not in reply
+    caller.text_content = "ಹದಿನೆಂಟು ಸಾವಿರ"
+    result.output = search("Tilakwadi", 2, 18000)
+    reply, _ = b.trial_reply([caller, result])
+    assert "17500" in reply and "ಕ್ಷಮಿಸಿ" not in reply and "BHK" not in reply
+
+
+def test_interrupted_tool_turn_suppresses_only_narration():
+    from livekit.agents.llm.llm import ChatChunk, ChoiceDelta, FunctionToolCall
+
+    tool = FunctionToolCall(name="rentals", arguments="{}", call_id="search")
+    text = ChatChunk(id="1", delta=ChoiceDelta(content="ಹುಡುಕ್ತೀನಿ"))
+    action = ChatChunk(id="2", delta=ChoiceDelta(content=".", tool_calls=[tool]))
+    end = ChatChunk(id="3")
+
+    async def source(parts):
+        for part in parts:
+            yield part
+
+    async def run():
+        output = [part async for part in b.quiet_tool_turn(source([text, action, end]))]
+        assert output[0].delta.content is None and output[1].delta.content is None
+        assert output[1].delta.tool_calls == [tool] and output[2] == end
+        assert [part async for part in b.quiet_tool_turn(source([text, end]))] == [text, end]
+        assert text.delta.content == "ಹುಡುಕ್ತೀನಿ"
+        assert len([part async for part in b.quiet_tool_turn(source([text] * 130))]) == 130
+
+    asyncio.run(run())
+
+
+def test_revised_budget_needs_unambiguous_rupees():
+    for text in (
+        "ಬಜೆಟ್ 16 ಲಕ್ಷ",
+        "ಬಜೆಟ್ 16000, ಪಾರ್ಕಿಂಗ್ ಇದೆಯಾ?",
+        "ಬಜೆಟ್ 16000 ಅಥವಾ 18000",
+        "ಬಜೆಟ್ 16",
+        "16000",
+    ):
+        assert b.revised_budget(text) is None
+    assert b.revised_budget("ಆ ಬಜೆಟ್ 16,000 ಅಷ್ಟೇ.") == 16000
+    assert b.revised_budget("ಅಯ್ಯೋ, ನಾನಾಗಲೇ ಹೇಳಿದ್ನಲ್ಲ, ಬಜೆಟ್ 16,000 ಅಷ್ಟೇ.") == 16000
+
+
+def test_correction_rechecks_latest_rental_only():
+    from livekit.agents import llm
+
+    async def run():
+        events = []
+        agent = Ananya(None, events.append)
+        agent.locked = "kn"
+        ctx = llm.ChatContext()
+        await agent.actions.rentals("Tilakwadi", 2, 18000)
+        ctx.add_message(role="user", content="ಬಾಡಿಗೆಗೆ ಮನೆ ಬೇಕು")
+        ctx.add_message(role="assistant", content="ಒಂದು ಆಪ್ಷನ್ ಇದೆ")
+        agent.just_searched = True
+        msg = ctx.add_message(role="user", content="ಅಯ್ಯೋ, ನಾನಾಗಲೇ ಹೇಳಿದ್ನಲ್ಲ, ಬಜೆಟ್ 16,000 ಅಷ್ಟೇ.")
+        await agent.on_user_turn_completed(ctx, msg)
+        assert agent.actions.filters == ("Tilakwadi", 2, 16000)
+        assert "No active" in events[-1]
+        assert agent.short_reply.count("ಕ್ಷಮಿಸಿ") == 1
+        assert "16000" not in agent.short_reply
+        for line in ("ಸೈಟ್ ಮಾರಬೇಕು", "ಬಜೆಟ್ 25000"):
+            await agent.on_user_turn_completed(ctx, ctx.add_message(role="user", content=line))
+        assert len(events) == 2
+
+    asyncio.run(run())
+
+
+def test_local_spoken_terms():
+    assert spoken("2BHKಗೆ", "kn") == "ಟೂ ಬಿ ಎಚ್ ಕೆಗೆ"
+    assert spoken("3 ಬಿಎಚ್‌ಕೆ", "kn") == "ತ್ರೀ ಬಿ ಎಚ್ ಕೆ"
+    assert spoken("2 BHK", "en") == "two B H K"
+    assert spoken("ಎರಡು ಕೋಣೆಗಳು", "kn") == "ಎರಡು ಕೋಣೆಗಳು"
+    assert "ಮೂವತ್ತು ಬೈ ನಲವತ್ತು" in spoken("30×40 ಸೈಟ್", "kn")
+    assert b.property_question("ಲಿಫ್ಟ್ ಮತ್ತೆ ಕಾರ್ ಪಾರ್ಕಿಂಗ್ ಇದೆಯಾ?") == "ಲಿಫ್ಟ್ ಮತ್ತೆ ಪಾರ್ಕಿಂಗ್ ಬಗ್ಗೆ ಇಲ್ಲಿ ಡೀಟೇಲ್ಸ್ ಇಲ್ಲ."
+    assert b.property_question("deposit ಎಷ್ಟು?") == "ಡಿಪಾಸಿಟ್ ಬಗ್ಗೆ ಇಲ್ಲಿ ಡೀಟೇಲ್ಸ್ ಇಲ್ಲ."
+    assert b.property_question("ಡಿಪಾಸಿಟ್ ಎಷ್ಟು? ಆಫೀಸಿಗೆ ಕನೆಕ್ಟ್ ಮಾಡಿ") is None
+    assert b.property_question("ಬಜೆಟ್ 18000. parking ಇದೆಯಾ?") is None
+    assert "Owner" in b.kannada_turn("ನನ್ನ ಶಾಪ್ ಲೀಸ್‌ಗೆ ಕೊಡ್ಬೇಕು", None)
+    assert "acquire" in b.kannada_turn("ಸೈಟ್ ತಗೋಬೇಕು", None)
+    assert "Owner" not in b.kannada_turn("rent ಬಗ್ಗೆ ಕಾಲ್ ಕೊಡಬೇಕು", None)

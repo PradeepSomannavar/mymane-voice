@@ -82,6 +82,7 @@ function App() {
   const [running, run] = useState(false),
     [paused, pause] = useState(false),
     [mute, setMute] = useState(false);
+  const [speechStart, setSpeechStart] = useState<number>();
   const [phase, setPhase] = useState("Ready");
   const [elapsed, tick] = useState(0),
     [level, signal] = useState(0);
@@ -132,6 +133,7 @@ function App() {
     update(log.current);
   }
   function reset() {
+    setSpeechStart(undefined);
     secs.current = 0;
     tick(0);
     log.current = [];
@@ -192,6 +194,8 @@ function App() {
         (e) => {
           if (gen.current !== id) return;
           if (e.ended) return stop();
+          if (e.callerSpeaking != null)
+            setSpeechStart(e.callerSpeaking ? secs.current : undefined);
           if (e.role && e.text) append(e.role, e.text);
           if (e.usage) meter(e.usage);
           if (e.latency != null) speed(e.latency);
@@ -464,7 +468,15 @@ function App() {
                 </div>
                 <Orb active={running && !paused} level={level} />
                 <h2>Dhvani</h2>
-                <p>MyMane AI receptionist</p>
+                <p role="status">
+                  {live &&
+                  running &&
+                  !mute &&
+                  speechStart != null &&
+                  elapsed - speechStart >= 10
+                    ? "Continuous speech detected. Pause or mute your mic briefly."
+                    : "MyMane AI receptionist"}
+                </p>
                 <div className="controls">
                   {running && (
                     <button
