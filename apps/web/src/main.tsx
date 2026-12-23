@@ -52,6 +52,7 @@ import {
 } from "./auth";
 import { DashboardPanel } from "./DashboardPanel";
 import { Orb } from "./Orb";
+import { PropertiesPanel } from "./PropertiesPanel";
 import type { createCall } from "./room";
 import "@fontsource-variable/geist";
 import "./style.css";
@@ -415,6 +416,13 @@ function App() {
             </small>
           </span>
         </div>
+        <button
+          title="Properties & Knowledge"
+          onClick={() => setPanel("Properties")}
+        >
+          <FileText />
+          <span>Properties & docs</span>
+        </button>
         <button title="Team & Account" onClick={() => setPanel("Account")}>
           <Settings2 />
           <span>{authSession ? "Team & account" : "Employee sign in"}</span>
@@ -760,6 +768,9 @@ function App() {
                   {theme === t && <Check />}
                 </button>
               ))}
+            {panel === "Properties" && (
+              <PropertiesPanel session={authSession} />
+            )}
             {panel === "Account" && (
               <DashboardPanel
                 session={authSession}
