@@ -26,6 +26,7 @@ export type EventData = Partial<Line> & {
   ttft?: number;
   error?: boolean;
   ready?: boolean;
+  callerSpeaking?: boolean;
   ended?: boolean;
 };
 export function cost(u: Usage, seconds: number, r: Rates) {

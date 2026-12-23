@@ -355,7 +355,7 @@ def budget_pause(text: str, items) -> str | None:
 def kannada_goodbye(text: str) -> bool:
     return bool(
         re.fullmatch(
-            r"(?:ಸರಿ|ಆಯ್ತು|ok|சரி)?[ ,]*(?:தேங்க்ஸ்|தாங்க்ஸ்|ಥ್ಯಾಂಕ್ಸ್|ಧನ್ಯವಾದಗಳು|thanks|thank you|ಬೈ)",
+            r"(?:ಸರಿ|ಆಯ್ತು|ok|okay|சரி)?[ ,]*(?:தேங்க்ஸ்|தாங்க்ஸ்|ಥ್ಯಾಂಕ್ಸ್|ಧನ್ಯವಾದಗಳು|thanks|thank you|ಬೈ)",
             clean(text),
         )
     )

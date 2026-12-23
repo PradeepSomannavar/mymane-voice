@@ -102,3 +102,11 @@ Keep Kannada sentence structure and follow the caller’s terms for everyday pro
 - Check “2BHKಗೆ” and “30×40 ಸೈಟ್” aloud. Keep literal room counts distinct from BHK. Review with local Kannada speakers before phone testing.
 
 [MyMane property terms](https://mymane.in/search-results/) and a [Belagavi rental discussion](https://www.reddit.com/r/Belagavi/comments/1l8yfc4/moving_to_belagavi_with_a_family_running_a_tech/) informed the vocabulary. Neither source verifies spoken phrasing or trial availability.
+
+### Noisy microphone checks
+
+The live browser requests mono capture, echo cancellation and noise suppression with automatic gain off, including after unmute. Support depends on the browser and device. Reload the trial page after rebuilding. A quiet mic may need to be closer to the speaker.
+
+Use synthetic steady fan noise and brief clicks during the greeting. Confirm no interruption, then interrupt a rental reply with a real correction. Inspect worker state changes and listen to the remote track. The speech detector requires 160 ms of sustained speech and retains 350 ms of preceding audio. The interruption threshold is 400 ms and the false-interruption timeout is 850 ms.
+
+After about ten seconds of continuous speech detection, the trial shows a microphone warning. It clears on a pause. The worker never forces a caller to stop. Nearby speech can still trigger detection. Browser capture settings and synthetic tests cannot verify acoustic echo cancellation in a particular room.

@@ -82,7 +82,14 @@ def make_session(voice: sarvam.TTS):
         user_away_timeout=None,
         stt=sarvam.STT(language="unknown"),
         tts=voice,
-        vad=silero.VAD.load(),
+        # Require sustained speech, retain the onset and release short noise tails.
+        vad=silero.VAD.load(
+            activation_threshold=0.65,
+            deactivation_threshold=0.50,
+            min_speech_duration=0.16,
+            min_silence_duration=0.38,
+            prefix_padding_duration=0.35,
+        ),
         llm=model(),
     )
 
@@ -364,6 +371,7 @@ async def entry(ctx: JobContext):
 
     @session.on("user_state_changed")
     def overlap(event):
+        send(callerSpeaking=event.new_state == "speaking")
         if event.new_state == "speaking":
             assistant.overlap = session.agent_state == "speaking"
 

@@ -92,7 +92,14 @@ export function createCall(
   state: (s: string) => void,
   level: (n: number) => void,
 ) {
-  const room = new Room();
+  // Avoid raising room noise during pauses. Use the same processing on unmute.
+  const mic = {
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: false,
+    channelCount: 1,
+  };
+  const room = new Room({ audioCaptureDefaults: mic });
   const audio = new Set<HTMLMediaElement>();
   let closed = false;
   const abort = new AbortController();
@@ -149,7 +156,7 @@ export function createCall(
     async start() {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
+          audio: mic,
         });
         stream.getTracks().forEach((t) => t.stop());
         if (closed) return;
@@ -172,7 +179,7 @@ export function createCall(
           await room.disconnect();
           return;
         }
-        await room.localParticipant.setMicrophoneEnabled(true);
+        await room.localParticipant.setMicrophoneEnabled(true, mic);
         if (closed) await room.disconnect();
       } catch (e) {
         if (!closed)
@@ -184,7 +191,7 @@ export function createCall(
       }
     },
     async mute(value: boolean) {
-      await room.localParticipant.setMicrophoneEnabled(!value);
+      await room.localParticipant.setMicrophoneEnabled(!value, mic);
     },
     close() {
       closed = true;
