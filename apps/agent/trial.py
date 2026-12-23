@@ -1,4 +1,4 @@
-"""M1 fixtures and in-memory tools. No CRM, phone, calendar or storage access."""
+"""M1 synthetic fixtures and in-memory tools. No CRM, phone, calendar or storage access."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -14,29 +14,92 @@ class Rental:
     bedrooms: int
     monthly_inr: int
     active: bool
+    parking: str | None = None
+    lift: bool | None = None
+    deposit_inr: int | None = None
 
 
+# Synthetic M1 trial inventory across Belagavi localities (R1 active, R2 withdrawn).
 RENTALS = (
     Rental("R1", "Tilakwadi", 2, 17500, True),
     Rental("R2", "Tilakwadi", 2, 15000, False),
+    Rental("R3", "Shahapur", 2, 14500, True, parking="two-wheeler", lift=False, deposit_inr=50000),
+    Rental("R4", "Hindwadi", 3, 24000, True, parking="car", lift=True, deposit_inr=100000),
+    Rental("R5", "Sadashiv Nagar", 2, 19000, True, parking="car", lift=True, deposit_inr=75000),
+    Rental("R6", "Hanuman Nagar", 3, 22000, True, parking="car", lift=False, deposit_inr=80000),
 )
+
+LOCALITY_ALIASES: dict[str, str] = {
+    "tilakwadi": "tilakwadi",
+    "ತಿಳಕವಾಡಿ": "tilakwadi",
+    "ಟಿಳಕವಾಡಿ": "tilakwadi",
+    "ತಿಲಕವಾಡಿ": "tilakwadi",
+    "तिलकवाड़ी": "tilakwadi",
+    "टिळकवाडी": "tilakwadi",
+    "तिलकवाडी": "tilakwadi",
+    "पिळकवाडी": "tilakwadi",
+    "shahapur": "shahapur",
+    "ಶಹಾಪುರ": "shahapur",
+    "ಶಹಾಪುರ್": "shahapur",
+    "शाहपुर": "shahapur",
+    "शहापूर": "shahapur",
+    "hindwadi": "hindwadi",
+    "ಹಿಂದವಾಡಿ": "hindwadi",
+    "हिंदवाड़ी": "hindwadi",
+    "हिंदवाडी": "hindwadi",
+    "sadashivnagar": "sadashiv nagar",
+    "ಸದಾಶಿವನಗರ": "sadashiv nagar",
+    "सदाशिवनगर": "sadashiv nagar",
+    "hanumannagar": "hanuman nagar",
+    "ಹನುಮಾನ್‌ನಗರ": "hanuman nagar",
+    "ಹನುಮಾನನಗರ": "hanuman nagar",
+    "हनुमाननगर": "hanuman nagar",
+}
+
+
+def normalize_locality(locality: str) -> str:
+    compact = "".join(locality.casefold().split())
+    if compact in LOCALITY_ALIASES:
+        return LOCALITY_ALIASES[compact]
+    for alias, canonical in LOCALITY_ALIASES.items():
+        if alias in compact:
+            return canonical
+    if "hindawadi" in compact or "hindwadi" in compact:
+        return "hindwadi"
+    if "tilak" in compact or "tilakwadi" in compact:
+        return "tilakwadi"
+    if "shahpur" in compact or "shahapur" in compact:
+        return "shahapur"
+    return locality.strip().casefold()
+
+
+def _format_rental(row: Rental) -> str:
+    extras = []
+    if row.parking is not None:
+        extras.append(f"parking: {row.parking}")
+    if row.lift is not None:
+        extras.append("lift: yes" if row.lift else "lift: no")
+    if row.deposit_inr is not None:
+        extras.append(f"deposit INR {row.deposit_inr}")
+    detail = f" Details: {', '.join(extras)}." if extras else ""
+    return (
+        f"{row.reference}, {row.locality}, {row.bedrooms} BHK, "
+        f"monthly rent INR {row.monthly_inr}.{detail} No visit slots."
+    )
 
 
 def search(locality: str, bedrooms: int, budget: int) -> str:
-    name = "".join(locality.casefold().split())
-    if name in {"ತಿಳಕವಾಡಿ", "ಟಿಳಕವಾಡಿ", "ತಿಲಕವಾಡಿ", "तिलकवाड़ी", "टिळकवाडी", "तिलकवाडी"}:
-        name = "tilakwadi"
-    for row in RENTALS:
-        if (
-            row.active
-            and row.locality.casefold() == name
-            and row.bedrooms == bedrooms
-            and row.monthly_inr <= budget
-        ):
-            return (
-                f"{row.reference}, {row.locality}, {row.bedrooms} BHK, "
-                f"monthly rent INR {row.monthly_inr}. No visit slots."
-            )
+    name = normalize_locality(locality)
+    matches = [
+        row
+        for row in RENTALS
+        if row.active
+        and row.locality.casefold() == name
+        and row.bedrooms == bedrooms
+        and row.monthly_inr <= budget
+    ]
+    if matches:
+        return " ".join(_format_rental(row) for row in matches)
     return "No active match. State the result briefly and stop."
 
 
@@ -57,11 +120,11 @@ class TrialActions:
         """Search active rentals by locality, bedroom count and monthly ceiling in rupees."""
         self.filters = (locality, bedrooms, monthly_inr)
         result = search(locality, bedrooms, monthly_inr)
-        self.report(
-            "Rental search · No active match"
-            if result.startswith("No active")
-            else "Rental search · R1 matched"
-        )
+        if result.startswith("No active"):
+            self.report("Rental search · No active match")
+        else:
+            ref = result.split(",", 1)[0]
+            self.report(f"Rental search · {ref} matched")
         return result
 
     @function_tool

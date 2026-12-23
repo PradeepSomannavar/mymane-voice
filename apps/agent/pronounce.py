@@ -321,6 +321,12 @@ AMOUNT = re.compile(
     r"(?:\s*(?:rupees|ರೂಪಾಯಿ|रुपये))?",
     re.IGNORECASE,
 )
+TRAILING_AMOUNT = re.compile(
+    rf"(?<![\w.,₹])({VALUE}(?:\.\d+)?)(?!\d|[,.]\d)"
+    r"(?:\s*(crores?|cr|lakhs?|lac|l|ಕೋಟಿ|ಲಕ್ಷ|करोड़|कोटी|लाख)\b)?"
+    r"\s*(?:\bINR\b|\bRs\.?)",
+    re.IGNORECASE,
+)
 MEASURE = re.compile(
     rf"(?<![\w.,])({VALUE})\s*(bhk\b|sq\.?\s*ft\b|square feet\b|%|[x×]\s*\d+\b)", re.IGNORECASE
 )
@@ -369,7 +375,7 @@ def spoken(text: str, lang: str) -> str:
             text,
             flags=re.IGNORECASE,
         )
-    text = MEASURE.sub(measure, AMOUNT.sub(money, text))
+    text = MEASURE.sub(measure, TRAILING_AMOUNT.sub(money, AMOUNT.sub(money, text)))
     if lang == "kn":
         text = re.sub(
             r"(?<![\w.,])(\d{1,2})(?=\s+(?:ಲಕ್ಷ|ಕೋಟಿ))",
@@ -386,9 +392,9 @@ def spoken(text: str, lang: str) -> str:
     return text
 
 
-# Give the SDK's sentence tokenizer lookahead without waiting for another full sentence.
-# Hold incomplete numeric expressions and multiword dictionary entries together.
-BOUNDARY = re.compile(r"[!?।\n]|(?<!\bRs)(?<!\bsq)\.(?=\s)|,(?=\s)", re.IGNORECASE)
+# Flush only at complete sentence boundaries once enough text has accumulated so short
+# replies stay in one continuous TTS generation without timbre shifts between clauses.
+SENTENCE_END = re.compile(r"[!?।\n]|(?<!\bRs)(?<!\bsq)\.(?=\s)", re.IGNORECASE)
 PROTECTED = re.compile(r"₹|\d|\b(?:INR|Rs)\b", re.IGNORECASE)
 
 
@@ -397,10 +403,10 @@ async def speech_chunks(text, lang):
     prefixes = tuple(key.casefold().split()[0] for key in PROFILE.pronunciations if " " in key)
     async for chunk in text:
         pending += chunk
-        while match := BOUNDARY.search(pending):
+        while (match := SENTENCE_END.search(pending)) and match.end() >= 35:
             phrase, pending = pending[: match.end()], pending[match.end() :]
             yield spoken(phrase, lang)
-        if len(pending) < 12 or PROTECTED.search(pending):
+        if len(pending) < 80 or PROTECTED.search(pending):
             continue
         # The last word may be an unfinished model token.
         first, sep, last = pending.rpartition(" ")
