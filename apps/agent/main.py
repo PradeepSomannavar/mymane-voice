@@ -37,6 +37,7 @@ from apps.agent.behavior import (
     kannada_goodbye,
     kannada_turn,
     listening_cue,
+    property_question,
     quiet_tool_turn,
     rental_answer,
     repair_cue,
@@ -221,6 +222,8 @@ class Ananya(Agent):
             m.type == "message" and m.role == "user" and m.id != new_message.id
             for m in turn_ctx.items
         )
+        if target == "kn" and not self.short_reply:
+            self.short_reply = property_question(text)
         if target == "kn" and opening:
             self.short_reply = intake_question(text) or self.short_reply
         can_correct = self.just_searched
@@ -263,7 +266,7 @@ class Ananya(Agent):
                 " Don't summarize the enquiry before asking. If just the rent ceiling is missing,"
                 " say only ತಿಂಗಳಿಗೆ ಎಷ್ಟರೊಳಗೆ ನೋಡೋಣ? If unclear, confirm only what is uncertain."
                 " At most two budget questions. If undecided accept immediately and stop."
-                " Without a budget never search. No further questions after a refusal or wrong number."
+                " Do not claim availability before a search. Without a budget never search. No further questions after a refusal or wrong number."
             )
             instructions += "\n" + kannada_turn(text, self.actions.seller_price)
         if self.instructions != instructions:

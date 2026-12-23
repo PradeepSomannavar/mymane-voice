@@ -220,6 +220,36 @@ class Silence:
             await self.finish()
 
 
+def missing_details(words: str) -> str:
+    """The trial rows contain no amenity or fee fields."""
+    topics = [
+        name
+        for pattern, name in (
+            ("ಲಿಫ್ಟ್|lift|elevator", "ಲಿಫ್ಟ್"),
+            ("ಪಾರ್ಕಿ|parking", "ಪಾರ್ಕಿಂಗ್"),
+            ("ಡಿಪಾ|ಡೆಪಾ|deposit", "ಡಿಪಾಸಿಟ್"),
+            ("ಮೆಂಟೆನನ್ಸ್|maintenance", "ಮೆಂಟೆನನ್ಸ್"),
+            ("ಬ್ರೋಕರೇಜ್|brokerage", "ಬ್ರೋಕರೇಜ್"),
+        )
+        if re.search(pattern, words)
+    ]
+    if not topics:
+        return ""
+    return " ಮತ್ತೆ ".join(topics) + " ಬಗ್ಗೆ ಇಲ್ಲಿ ಡೀಟೇಲ್ಸ್ ಇಲ್ಲ."
+
+
+def property_question(text: str) -> str | None:
+    """Answer standalone fee and facility questions without restarting intake."""
+    words = clean(text)
+    topic = r"(?:ಕಾರ್ |car )?(?:ಲಿಫ್ಟ್|lift|ಪಾರ್ಕಿಂಗ್|parking|ಡಿಪಾಸಿಟ್|deposit|ಮೆಂಟೆನನ್ಸ್|maintenance|ಬ್ರೋಕರೇಜ್|brokerage)"
+    if re.fullmatch(
+        rf"(?:ಅಲ್ಲಿ )?{topic}(?:[ ,]+(?:ಮತ್ತೆ |ಮತ್ತು |and |& )?{topic})* (?:ಇದೆಯಾ|ಇದ್ಯಾ|ಎಷ್ಟು|ಎಷ್ಟಿದೆ|ಇದೆಯೇ)",
+        words,
+    ):
+        return missing_details(words)
+    return None
+
+
 def kannada_turn(text: str, seller_price: int | None) -> str:
     """Ground this turn without changing language selection or calling tools."""
     words = clean(text)
@@ -239,13 +269,30 @@ def kannada_turn(text: str, seller_price: int | None) -> str:
             "a price change. Do not repeat or update the price unless asked or corrected. "
             "Never offer to publish."
         )
-    if re.search(r"ಲೀಸ್|ಲೀಸ್ಗೆ|lease", words):
+    lease = re.search("ಲೀಸ|lease", words)
+    if (
+        re.search("ಕೊಡ್ಬೇಕ|ಕೊಡಬೇಕ|ಕೊಡ್ತಿದ್|ಕೊಡೋಕೆ", words)
+        and (lease or re.search("ಬಾಡಿಗೆ|ರೆಂಟ್|rent", words))
+        and not re.search("ನಂಬರ್|ನಂಬರು|ಫೋನ್|ಕಾಲ್|number|phone|call", words)
+    ):
         hints.append(
-            "If direction unclear ask only: ಲೀಸ್‌ಗೆ ಕೊಡ್ತಿದ್ದೀರಾ ಅಥವಾ ತಗೋಬೇಕಾ? Don't guess property type."
+            "Owner offering their property. Ask where it is, never where they're looking. No listing promises."
         )
-    if "ಪಾರ್ಕಿಂಗ್" in words or "parking" in words:
+    elif re.search("ತಗೋಬೇಕ|ತಗೋಕೆ|ತಗೊಬೇಕ|ತಗೋಣ|ಖರೀದಿ", words) and re.search(
+        "ಸೈಟ್|ಮನೆ|ಫ್ಲಾಟ್|ಪ್ಲಾಟ್|ಶಾಪ್|site|plot|flat|shop|house", words
+    ):
         hints.append(
-            "Address parking first: ಪಾರ್ಕಿಂಗ್ ಬಗ್ಗೆ ಮಾಹಿತಿ ಇಲ್ಲ. Then give updated search outcome."
+            "They want to acquire a property. Never ask whether selling. If buying, ask only the missing area."
+        )
+    elif lease:
+        hints.append("Only if direction is unknown in the conversation ask: ಲೀಸ್‌ಗೆ ಕೊಡ್ತಿದ್ದೀರಾ, ತಗೋಬೇಕಾ?")
+    if re.search("ರೇಟ್|rate|ಬೆಲೆ", words) and re.search("ಗೊತ್ತಾ|ಎಷ್ಟು|ಎಷ್ಟಿದೆ|ಹೇಳಿ", words):
+        hints.append(
+            "For market rates only: no verified rate. Answer only that and stop. Never offer a plot search."
+        )
+    if details := missing_details(words):
+        hints.append(
+            f"If asked, answer directly: {details} No further question. Search again if a rental filter changed."
         )
     if "ಕಾಲ್ ಮಾಡ" in words or "call back" in words:
         hints.append(
@@ -358,11 +405,8 @@ def revised_budget(text: str) -> int | None:
 def rental_answer(text: str, output: str) -> str | None:
     words = clean(text)
     prefix = "ಕ್ಷಮಿಸಿ, " if repair_cue(words) else ""
-    extra = ""
-    if re.search("ಪಾರ್ಕಿ|parking", words):
-        extra += " ಪಾರ್ಕಿಂಗ್ ಬಗ್ಗೆ ಮಾಹಿತಿ ಇಲ್ಲ."
-    if re.search("ಡಿಪಾ|ಡೆಪಾ|deposit", words):
-        extra += " ಡಿಪಾಸಿಟ್ ಬಗ್ಗೆ ಮಾಹಿತಿ ಇಲ್ಲ."
+    details = missing_details(words)
+    extra = " " + details if details else ""
     if output.startswith("No active match"):
         return prefix + "ಅಷ್ಟು ಬಜೆಟ್‌ಗೆ ಅಲ್ಲಿ ಸದ್ಯ ಸಿಗ್ತಿಲ್ಲ." + extra
     match = re.fullmatch(

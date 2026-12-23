@@ -91,3 +91,14 @@ Keep the same voice, pace and pitch across runs. Use synthetic browser audio onl
 - Repeat without overlap. Check that a complete result still includes its price, and that a short acknowledgement does not change the language.
 
 Direct opening questions cover simple trial rental and seller phrases. Compound requests still use the language model. On recovery, the worker holds up to 128 model chunks to distinguish narration from a tool call. This can delay a free-form answer. Audio and transcripts stay out of Git.
+
+### Spoken Kannada vocabulary
+
+Keep Kannada sentence structure and follow the caller’s terms for everyday property concepts. A borrowed noun is not a language change. The paired examples in the Kannada profile model short spoken replies. They are illustrative, not inventory or evidence of a single regional dialect.
+
+- Ask for a flat without mentioning an area. Listen for one brief area question. Add a locality and check that the agent asks for BHK without rating the area.
+- Contrast a buyer saying “ಸೈಟ್ ತಗೋಬೇಕು” with an owner saying “ಶಾಪ್ ಲೀಸ್‌ಗೆ ಕೊಡ್ಬೇಕು”. Check that the question fits the caller’s role.
+- Try “ಲಿಫ್ಟ್ ಮತ್ತೆ ಕಾರ್ ಪಾರ್ಕಿಂಗ್ ಇದೆಯಾ?” and “deposit ಎಷ್ಟು?” The trial has no facility or fee data. Do not invent a price. Explicitly switch to English and repeat.
+- Check “2BHKಗೆ” and “30×40 ಸೈಟ್” aloud. Keep literal room counts distinct from BHK. Review with local Kannada speakers before phone testing.
+
+[MyMane property terms](https://mymane.in/search-results/) and a [Belagavi rental discussion](https://www.reddit.com/r/Belagavi/comments/1l8yfc4/moving_to_belagavi_with_a_family_running_a_tech/) informed the vocabulary. Neither source verifies spoken phrasing or trial availability.

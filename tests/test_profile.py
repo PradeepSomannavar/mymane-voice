@@ -435,3 +435,18 @@ def test_correction_rechecks_latest_rental_only():
         assert len(events) == 2
 
     asyncio.run(run())
+
+
+def test_local_spoken_terms():
+    assert spoken("2BHKಗೆ", "kn") == "ಟೂ ಬಿ ಎಚ್ ಕೆಗೆ"
+    assert spoken("3 ಬಿಎಚ್‌ಕೆ", "kn") == "ತ್ರೀ ಬಿ ಎಚ್ ಕೆ"
+    assert spoken("2 BHK", "en") == "two B H K"
+    assert spoken("ಎರಡು ಕೋಣೆಗಳು", "kn") == "ಎರಡು ಕೋಣೆಗಳು"
+    assert "ಮೂವತ್ತು ಬೈ ನಲವತ್ತು" in spoken("30×40 ಸೈಟ್", "kn")
+    assert b.property_question("ಲಿಫ್ಟ್ ಮತ್ತೆ ಕಾರ್ ಪಾರ್ಕಿಂಗ್ ಇದೆಯಾ?") == "ಲಿಫ್ಟ್ ಮತ್ತೆ ಪಾರ್ಕಿಂಗ್ ಬಗ್ಗೆ ಇಲ್ಲಿ ಡೀಟೇಲ್ಸ್ ಇಲ್ಲ."
+    assert b.property_question("deposit ಎಷ್ಟು?") == "ಡಿಪಾಸಿಟ್ ಬಗ್ಗೆ ಇಲ್ಲಿ ಡೀಟೇಲ್ಸ್ ಇಲ್ಲ."
+    assert b.property_question("ಡಿಪಾಸಿಟ್ ಎಷ್ಟು? ಆಫೀಸಿಗೆ ಕನೆಕ್ಟ್ ಮಾಡಿ") is None
+    assert b.property_question("ಬಜೆಟ್ 18000. parking ಇದೆಯಾ?") is None
+    assert "Owner" in b.kannada_turn("ನನ್ನ ಶಾಪ್ ಲೀಸ್‌ಗೆ ಕೊಡ್ಬೇಕು", None)
+    assert "acquire" in b.kannada_turn("ಸೈಟ್ ತಗೋಬೇಕು", None)
+    assert "Owner" not in b.kannada_turn("rent ಬಗ್ಗೆ ಕಾಲ್ ಕೊಡಬೇಕು", None)
