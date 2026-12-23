@@ -44,6 +44,13 @@ import {
   type Usage,
   type Status,
 } from "./trial";
+import {
+  resolveEmployeeTheme,
+  saveEmployeeTheme,
+  type AuthSession,
+  type ThemePreference,
+} from "./auth";
+import { DashboardPanel } from "./DashboardPanel";
 import { Orb } from "./Orb";
 import type { createCall } from "./room";
 import "@fontsource-variable/geist";
@@ -72,9 +79,10 @@ function App() {
       );
     }
   }
-  const [theme, setTheme] = useState(
-    localStorage.getItem("trial-theme") || "Light",
+  const [theme, setTheme] = useState<ThemePreference>(() =>
+    resolveEmployeeTheme(null, localStorage.getItem("trial-theme")),
   );
+  const [authSession, setAuthSession] = useState<AuthSession | null>(null);
   const [compact, toggle] = useState(false);
   const [live, setLive] = useState(false);
   const [status, setStatus] = useState<Status>();
@@ -121,8 +129,21 @@ function App() {
   }, []);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    localStorage.setItem("trial-theme", theme);
-  }, [theme]);
+    if (!authSession) {
+      localStorage.setItem("trial-theme", theme);
+    }
+  }, [theme, authSession]);
+  async function chooseTheme(next: ThemePreference) {
+    setTheme(next);
+    if (authSession) {
+      try {
+        const res = await saveEmployeeTheme(authSession.sessionToken, next);
+        setAuthSession({ ...authSession, employee: res.employee });
+      } catch {
+        // Keep local UI theme updated even if server sync fails transiently.
+      }
+    }
+  }
   useEffect(() => {
     if (panel) dialog.current?.showModal();
     else dialog.current?.close();
@@ -382,12 +403,22 @@ function App() {
           <span>Help & guide</span>
         </button>
         <div className="profile">
-          <div>MM</div>
+          <div>
+            {authSession
+              ? authSession.employee.fullName.slice(0, 2).toUpperCase()
+              : "MM"}
+          </div>
           <span>
-            <b>MyMane</b>
-            <small>Local workspace</small>
+            <b>{authSession ? authSession.employee.fullName : "MyMane"}</b>
+            <small>
+              {authSession ? authSession.employee.role : "Local workspace"}
+            </small>
           </span>
         </div>
+        <button title="Team & Account" onClick={() => setPanel("Account")}>
+          <Settings2 />
+          <span>{authSession ? "Team & account" : "Employee sign in"}</span>
+        </button>
       </aside>
       <main>
         <header>
@@ -716,12 +747,12 @@ function App() {
           </div>
           <div className="body">
             {panel === "Appearance" &&
-              themes.map((t) => (
+              (themes as ThemePreference[]).map((t) => (
                 <button
                   className="option"
                   key={t}
                   onClick={() => {
-                    setTheme(t);
+                    void chooseTheme(t);
                     setPanel("");
                   }}
                 >
@@ -729,6 +760,24 @@ function App() {
                   {theme === t && <Check />}
                 </button>
               ))}
+            {panel === "Account" && (
+              <DashboardPanel
+                session={authSession}
+                onSignedIn={(next) => {
+                  setAuthSession(next);
+                  setTheme(resolveEmployeeTheme(next.employee, "Light"));
+                }}
+                onSignedOut={() => {
+                  setAuthSession(null);
+                  setTheme(
+                    resolveEmployeeTheme(
+                      null,
+                      localStorage.getItem("trial-theme"),
+                    ),
+                  );
+                }}
+              />
+            )}
             {panel === "Scenarios" && (
               <>
                 {running && <p>End this call before switching scenarios.</p>}
