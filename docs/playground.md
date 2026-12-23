@@ -110,3 +110,14 @@ The live browser requests mono capture, echo cancellation and noise suppression 
 Use synthetic steady fan noise and brief clicks during the greeting. Confirm no interruption, then interrupt a rental reply with a real correction. Inspect worker state changes and listen to the remote track. The speech detector requires 160 ms of sustained speech and retains 350 ms of preceding audio. The interruption threshold is 400 ms and the false-interruption timeout is 850 ms.
 
 After about ten seconds of continuous speech detection, the trial shows a microphone warning. It clears on a pause. The worker never forces a caller to stop. Nearby speech can still trigger detection. Browser capture settings and synthetic tests cannot verify acoustic echo cancellation in a particular room.
+
+### Local primary-speaker isolation
+
+The worker can run Scicom `voice-isolator-cpu` (`agent` INT8, Apache-2.0, 10 ms look-ahead) upstream of both Silero VAD and Sarvam STT via LiveKit `AudioInputOptions`, leaving Dhvani's Chaitra output untouched.
+
+1. Download and SHA-256-verify the pinned model files into ignored `.local/voice-isolator/` with `python scripts/voice_isolator_setup.py`.
+2. Choose a mode with `MYMANE_VOICE_ISOLATOR_MODE`:
+   - `voicebot` (default): holds a CC BY 4.0 decoy vector during the opening until the caller speaks, reducing greeting-time background leakage (see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
+   - `agent`: standard agent mode without the opening decoy, useful if very soft early caller words get clipped.
+   - `off`: bypasses local neural isolation and uses the original microphone path.
+3. Each call owns isolated streaming and speaker-enrollment state in memory and clears it at disconnect. If model files are missing or fail verification, the worker logs a warning, bypasses isolation cleanly, and reports the bypass in the playground UI.

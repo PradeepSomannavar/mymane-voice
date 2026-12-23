@@ -9,6 +9,7 @@ from apps.agent import main
 
 
 def test_dispatch_and_metrics(monkeypatch):
+    monkeypatch.setenv("MYMANE_VOICE_ISOLATOR_MODE", "off")
     handlers = {}
     voice = Mock()
     session = SimpleNamespace(
@@ -72,10 +73,19 @@ def test_dispatch_and_metrics(monkeypatch):
         target_language_code="kn-IN",
     )
     assert session.start.call_args.kwargs["record"] is False
+    audio_input = session.start.call_args.kwargs["room_options"].audio_input
+    assert audio_input.sample_rate == 16000
+    assert audio_input.num_channels == 1
+    assert audio_input.frame_size_ms == 50
+    assert audio_input.auto_gain_control is False
+    assert audio_input.noise_cancellation is None
     voice.update_options.assert_any_call(target_language_code="kn-IN")
     packets = [json.loads(c.args[0]) for c in publish.call_args_list]
     assert packets[-2:] == [{"callerSpeaking": True}, {"callerSpeaking": False}]
-    assert packets[0] == {"ready": True}
+    assert packets[0] == {
+        "ready": True,
+        "isolation": {"mode": "off", "active": False, "bypassed": False, "reason": ""},
+    }
     assert packets[1] == {"role": "assistant", "text": "sample", "latency": 0.6, "ttft": 0.15}
     assert packets[2]["usage"]["input"] == 0
     assert all(c.kwargs["topic"] == "trial" for c in publish.call_args_list)
@@ -113,3 +123,37 @@ def test_noise_guard_keeps_voice_interruptions(monkeypatch):
     options = session.call_args.kwargs["turn_handling"]["interruption"]
     assert options["enabled"] and options["resume_false_interruption"]
     assert 0.3 <= options["min_duration"] < options["false_interruption_timeout"]
+
+
+def test_language_lock_recovers_from_opening_english_noise():
+    from apps.agent.language import resolve_language
+
+    # Stray English coworker chatter during greeting sets an implicit English lock.
+    locked, explicit = resolve_language("The email from yesterday.", None, False, "en")
+    assert (locked, explicit) == ("en", False)
+
+    # Real Hindi seller sentence recovers cleanly to Hindi.
+    locked, explicit = resolve_language("मुझे अपना घर 70 लाख रुपये में बेचना है।", locked, explicit, "hi")
+    assert (locked, explicit) == ("hi", False)
+
+    # Borrowed English words do not switch away from Hindi.
+    locked, explicit = resolve_language("70 lakh budget", locked, explicit, "en")
+    assert (locked, explicit) == ("hi", False)
+
+    # Marathi recovery from opening English chatter.
+    mr_locked, mr_explicit = resolve_language(
+        "नमस्कार, टिळकवाडीत दोन बेडरूमचा फ्लॅट भाड्याने हवा आहे.", "en", False, "mr"
+    )
+    assert (mr_locked, mr_explicit) == ("mr", False)
+
+    # Kannada recovery from opening English chatter.
+    kn_locked, kn_explicit = resolve_language("ಹಲೋ, ಶಹಾಪುರ ಕಡೆ 3 BHK ಫ್ಲಾಟ್ ಬೇಕಿತ್ತು.", "en", False, "kn")
+    assert (kn_locked, kn_explicit) == ("kn", False)
+
+    # Explicit English request locks firmly even if a Kannada phrase appears later.
+    en_locked, en_explicit = resolve_language("Can you speak in English please?", "kn", False, "en")
+    assert (en_locked, en_explicit) == ("en", True)
+    still_en, still_explicit = resolve_language(
+        "ಹಲೋ, ಟಿಳಕವಾಡಿ ಸೈಡ್ ಮನೆ ಬೇಕಿತ್ತು.", en_locked, en_explicit, "kn"
+    )
+    assert (still_en, still_explicit) == ("en", True)

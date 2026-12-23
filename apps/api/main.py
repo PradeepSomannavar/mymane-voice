@@ -20,12 +20,17 @@ LOCAL = os.getenv("MYMANE_LOCAL") == "1" and os.getenv("LIVEKIT_URL") == "ws://1
 
 @app.get("/api/status")
 def status():
+    mode = config.voice_isolator_mode()
     return {
         "missing": config.missing(),
         "local": LOCAL,
         "provider": config.PROVIDER,
         "model": config.MODEL,
         "rates": config.rates(),
+        "voiceIsolator": {
+            "mode": mode,
+            "ready": config.voice_isolator_ready(mode=mode),
+        },
     }
 
 

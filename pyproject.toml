@@ -9,6 +9,7 @@ dependencies = [
  "livekit-agents[openai,sarvam,silero]>=1.5,<2",
  "livekit-api>=1",
  "numpy>=2,<3",
+ "onnxruntime>=1.19,<2",
 ]
 [dependency-groups]
 dev = ["pytest", "httpx", "ruff", "mypy"]
