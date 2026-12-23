@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from apps.agent import behavior as b
 from apps.agent.main import Agent, Ananya
 from apps.agent.profile import PROFILE, Profile
-from apps.agent.pronounce import spoken
+from apps.agent.pronounce import speech_chunks, spoken
 
 
 @pytest.mark.parametrize(
@@ -48,6 +48,7 @@ def test_invalid_profile(path, value):
 def test_spoken_amount(lang, amount):
     assert spoken("₹18,000", lang) == amount
     assert spoken("INR 18000", lang) == amount
+    assert spoken("18,000 INR", lang) == amount
     for text in ["₹25L", "₹1.25 Cr", "2 BHK", "1,250 sq.ft", "30×40", "10%"]:
         assert not any(c.isdigit() for c in spoken(text, lang))
     assert spoken("Tilakwadi", lang) == PROFILE.pronunciations["Tilakwadi"].get(lang)
@@ -58,7 +59,12 @@ def test_kannada_greeting_and_brand():
     assert PROFILE.fallback_language == "kn"
     assert PROFILE.greeting.startswith("ಹಲೋ, ಮೈ ಮನೆ ಟೀಮ್ ಇಂದ ಧ್ವನಿ")
     assert "ಎಐ ಸಹಾಯಕಿ" not in PROFILE.greeting
-    for lang, expected in {"kn": "ಮೈ ಮನೆ", "en": "My Ma Neh", "mr": "माय मने", "hi": "माय मने"}.items():
+    for lang, expected in {
+        "kn": "ಮೈ ಮನೆ",
+        "en": "My Ma Neh",
+        "mr": "माय मने",
+        "hi": "माय मने",
+    }.items():
         assert spoken("MyMane", lang) == expected
 
 
@@ -71,16 +77,20 @@ def test_local_units():
     assert spoken("2 BHK 30×40 10%", "en") == "two B H K thirty by forty ten percent"
 
 
-def test_cues():
+def test_cues_and_consistent_chaitra_voice():
     t = PROFILE.timing
+    v = PROFILE.voice
+    assert v.calm == v.precise == v.pace == v.brisk == 1.05
+    assert v.temperature == 0.65
     assert b.endpoint("yes") == t.quick
     assert b.endpoint("a flat in...") == t.incomplete
     assert b.endpoint("um...") == t.hesitation
     assert b.endpoint("I'm looking for a two bedroom flat with a balcony") == t.details
     assert b.delivery("एक मिनिट")[2] == t.hold
-    assert b.delivery("I already told you my budget")[0] == PROFILE.voice.calm
-    assert b.delivery("लवकर")[0] == PROFILE.voice.brisk
-    assert b.delivery("ಬಾಡಿಗೆ")[0] == PROFILE.voice.precise
+    assert b.delivery("I already told you my budget")[0] == v.calm
+    assert b.delivery("लवकर")[0] == v.brisk
+    assert b.delivery("ಬಾಡಿಗೆ")[0] == v.precise
+    assert b.delivery("Hello")[0] == v.pace
 
 
 async def pieces(*parts):
@@ -128,6 +138,22 @@ def test_chunked_price(monkeypatch):
         )
 
     assert asyncio.run(collect()) == "one crore twenty five lakh rupees. Tilak Wadi"
+
+
+def test_breath_group_chunking_avoids_short_chops():
+    async def run():
+        chunks = [
+            s
+            async for s in speech_chunks(
+                pieces("ಹಲೋ, ", "ತಿಳಕವಾಡಿಯಲ್ಲಿ ಒಂದು ", "ಮನೆ ಇದೆ. ", "₹17,", "500. Sadashiv ", "Nagar"),
+                "kn",
+            )
+        ]
+        # Short opening stays merged into one continuous chunk rather than chopping mid-reply.
+        assert len(chunks) == 1
+        assert chunks[0] == spoken("ಹಲೋ, ತಿಳಕವಾಡಿಯಲ್ಲಿ ಒಂದು ಮನೆ ಇದೆ. ₹17,500. Sadashiv Nagar", "kn")
+
+    asyncio.run(run())
 
 
 def test_progress(monkeypatch):
@@ -197,33 +223,7 @@ def test_silence_and_cancellation(monkeypatch):
     asyncio.run(run())
 
 
-def test_chaitra_fixed_speed():
-    for text in ("Hello", "Please hurry", "I am confused", "Rent 18000"):
-        assert b.delivery(text)[0] == 1.05
-
-
-def test_early_audio_and_safe_boundaries():
-    from apps.agent.pronounce import speech_chunks
-
-    async def run():
-        chunks = []
-
-        async def stream():
-            yield "ನಿಮಗೆ ಯಾವ ಏರಿಯಾದಲ್ಲಿ "
-            assert chunks
-            yield "ಮನೆ ಬೇಕು? "
-            yield "₹17,"
-            yield "500. Sadashiv "
-            yield "Nagar"
-
-        async for chunk in speech_chunks(stream(), "kn"):
-            chunks.append(chunk)
-        assert "".join(chunks) == spoken("ನಿಮಗೆ ಯಾವ ಏರಿಯಾದಲ್ಲಿ ಮನೆ ಬೇಕು? ₹17,500. Sadashiv Nagar", "kn")
-
-    asyncio.run(run())
-
-
-def test_office_audio_decodes():
+def test_office_audio_decodes_and_closes_cleanly():
     from apps.agent.main import office_bed
 
     async def run():
@@ -238,8 +238,6 @@ def test_office_audio_decodes():
 
 
 def test_connected_kannada_team():
-    from apps.agent.pronounce import speech_chunks
-
     async def run():
         chunks = [
             s async for s in speech_chunks(pieces("ಹಲೋ, ಮೈ ಮನೆ ಟೀಮ್ ", "ಇಂದ ಧ್ವನಿ ಮಾತಾಡ್ತಿದ್ದೀನಿ."), "kn")
@@ -252,37 +250,22 @@ def test_connected_kannada_team():
 def test_kn_bhk_and_room_distinction():
     assert spoken("2 BHK", "kn") == "ಟೂ ಬಿ ಎಚ್ ಕೆ"
     assert spoken("2bhk", "kn") == "ಟೂ ಬಿ ಎಚ್ ಕೆ"
+    assert spoken("2BHKಗೆ", "kn") == "ಟೂ ಬಿ ಎಚ್ ಕೆಗೆ"
+    assert spoken("3 ಬಿಎಚ್‌ಕೆ", "kn") == "ತ್ರೀ ಬಿ ಎಚ್ ಕೆ"
     assert spoken("ಎರಡು ಕೋಣೆಗಳು", "kn") == "ಎರಡು ಕೋಣೆಗಳು"
     assert spoken("₹2,000", "kn") == "ಎರಡು ಸಾವಿರ ರೂಪಾಯಿ"
     assert spoken("2 BHK", "en") == "two B H K"
-
-
-def test_kannada_followups():
+    assert "ಮೂವತ್ತು ಬೈ ನಲವತ್ತು" in spoken("30×40 ಸೈಟ್", "kn")
     assert spoken("70 ಲಕ್ಷ ರೂಪಾಯಿ", "kn") == "ಎಪ್ಪತ್ತು ಲಕ್ಷ ರೂಪಾಯಿ"
-    assert spoken("1.5 ಕೋಟಿ", "kn") == "1.5 ಕೋಟಿ"
-    assert "7000000" in b.kannada_turn("ಮನೆ ಅಲ್ಲ, ಸೈಟ್", 7000000)
-    assert "ಪಾರ್ಕಿಂಗ್" in b.kannada_turn("ಪಾರ್ಕಿಂಗ್ ಇದೆಯಾ?", None)
-    assert "ಕೊಡ್ತಿದ್ದೀರಾ" in b.kannada_turn("ಲೀಸ್ ಬಗ್ಗೆ ಕೇಳಬೇಕಿತ್ತು", None)
+
+
+def test_general_turn_hints_and_goodbye():
+    assert "7000000" in b.turn_hints("ಮನೆ ಅಲ್ಲ, ಸೈಟ್", 7000000)
+    assert "acknowledgement" in b.turn_hints("ಹ್ಮ್, ಸರಿ.", None)
+    assert "apologize" in b.turn_hints("ನಾನಾಗಲೇ ಹೇಳಿದ್ನಲ್ಲ", None)
     assert b.kannada_goodbye("ಸರಿ, ಥ್ಯಾಂಕ್ಸ್.")
     assert b.kannada_goodbye("Okay, thanks.")
     assert not b.kannada_goodbye("ಥ್ಯಾಂಕ್ಸ್, ಇನ್ನೊಂದು ಪ್ರಶ್ನೆ")
-
-
-def test_closing_requires_current_standalone_success():
-    caller = SimpleNamespace(type="message", role="user")
-    result = SimpleNamespace(
-        type="function_call_output",
-        name="staff_request",
-        is_error=False,
-        output="One simulated handover request only.",
-    )
-    assert "ಕನೆಕ್ಟ್" in b.trial_reply([caller, result])[0]
-    assert b.trial_reply([caller, result, caller]) is None
-    assert b.trial_reply([caller, result, result]) is None
-    result.output = "One simulated callback request only."
-    assert "ಕಾಲ್‌ಬ್ಯಾಕ್" in b.trial_reply([caller, result])[0]
-    result.is_error = True
-    assert b.trial_reply([caller, result]) is None
 
 
 def test_closing_waits_without_reopening(monkeypatch):
@@ -297,84 +280,16 @@ def test_closing_waits_without_reopening(monkeypatch):
     assert b.endpoint("ನನ್ನ ಬಜೆಟ್...") == b.T.incomplete
 
 
-def test_rental_answer_uses_actual_result_and_stops():
-    from apps.agent.trial import search
-
-    caller = SimpleNamespace(type="message", role="user", text_content="ಪಾರ್ಕಿಂಗ್ ಇದೆಯಾ?")
-    result = SimpleNamespace(
-        type="function_call_output",
-        name="rentals",
-        is_error=False,
-        output=search("Tilakwadi", 2, 18000),
-    )
-    answer, closing = b.trial_reply([caller, result])
-    assert "17500" in answer and "ಪಾರ್ಕಿಂಗ್" in answer and "?" not in answer and not closing
-    result.output = search("Tilakwadi", 2, 16000)
-    answer, _ = b.trial_reply([caller, result])
-    assert "ಸಿಗ್ತಿಲ್ಲ" in answer and "17500" not in answer and "?" not in answer
-
-
 @pytest.mark.parametrize("cue", ["ಹ್ಮ್, ಸರಿ.", "ಹೂಂ", "hmm", "ಹಾಂ", "ஹ்ம்ம், சரி."])
 def test_thinking_pause(cue):
     assert b.endpoint(cue) == b.T.hesitation
-    assert b.delivery(cue)[0] == 1.05
-    assert "acknowledgement" in b.kannada_turn(cue, None)
+    assert b.delivery(cue)[0] == PROFILE.voice.calm
 
 
 def test_confirmation_and_details_are_not_hesitation():
     assert b.endpoint("ಹೌದು") == b.T.quick
     assert not b.listening_cue("ಹ್ಮ್, ಹದಿನೆಂಟು ಸಾವಿರ")
     assert not b.listening_cue("ಹೌದಾ?")
-
-
-def test_budget_pause_respects_the_last_question():
-    def reply(line):
-        return SimpleNamespace(type="message", role="assistant", text_content=line)
-
-    first = reply("ತಿಂಗಳಿಗೆ ನಿಮ್ಮ ಬಜೆಟ್ ಎಷ್ಟಿರಬಹುದು?")
-    second = reply(b.budget_pause("ಹ್ಮ್, ಸರಿ.", [first]))
-    assert second.text_content == "ತಿಂಗಳಿಗೆ ಅಂದಾಜು ಎಷ್ಟು?"
-    for text in ("ಇನ್ನೂ ಬಜೆಟ್ ಫಿಕ್ಸ್ ಮಾಡಿಲ್ಲ.", "ಗೊತ್ತಿಲ್ಲ", "ಹ್ಮ್"):
-        assert b.budget_pause(text, [first, second]) == "ಪರವಾಗಿಲ್ಲ, ಬಜೆಟ್ ಆಮೇಲೆ ನೋಡೋಣ."
-    assert b.budget_pause("ಸರಿ", [first, reply("ಪಾರ್ಕಿಂಗ್ ಬೇಕಾ?")]) is None
-    assert b.budget_pause("ಹೌದು", [reply("ತಿಂಗಳಿಗೆ 18000 ಅಂದ್ರಾ?")]) is None
-    assert b.budget_pause("ಬಜೆಟ್ ಫಿಕ್ಸ್ ಮಾಡಿಲ್ಲ, ಆಫೀಸಿಗೆ ಕನೆಕ್ಟ್ ಮಾಡಿ", [first]) is None
-    assert b.budget_pause("ತಿಂಗಳಿಗೆ ಹದಿನೆಂಟು ಸಾವಿರ", [first, second]) is None
-    assert b.budget_pause("ಗೊತ್ತಿಲ್ಲ", []) is None
-
-
-def test_direct_opening_preserves_other_intents():
-    rental = "ಹಲೋ, ತಿಳಕವಾಡಿ ಸೈಡ್ ಬಾಡಿಗೆಗೆ 2 ಬಿ.ಎಚ್.ಕೆ ಬೇಕಿತ್ತು."
-    for bhk in ("ಬಿ.ಎಚ್.ಕೆ", "ಬಿಹೆಚ್ಕೆ", "ಬಿಎಚ್‌ಕೆ", "BHK", "ಬಿ ಎಚ್ ಕೆ"):
-        assert b.intake_question(rental.replace("ಬಿ.ಎಚ್.ಕೆ", bhk)) == "ತಿಂಗಳಿಗೆ ಎಷ್ಟರೊಳಗೆ ನೋಡೋಣ?"
-    assert b.intake_question("ನನ್ನ ಸೈಟ್ ಮಾರಬೇಕಿತ್ತು.") == "ಎಷ್ಟು ಬೆಲೆ ಅಂದ್ಕೊಂಡಿದ್ದೀರಾ?"
-    for text in (
-        rental + " ಬಜೆಟ್ 18000",
-        rental + " ಪಾರ್ಕಿಂಗ್ ಇದೆಯಾ?",
-        "ನನ್ನ ಸೈಟ್ ಮಾರಬೇಕು, ಕಾಲ್ ಮಾಡಿ",
-        "ತಿಳಕವಾಡಿ ಸೈಡ್ 2 BHK ಬೇಕಿತ್ತು",
-    ):
-        assert b.intake_question(text) is None
-
-
-def test_repair_only_after_frustration():
-    from apps.agent.trial import search
-
-    caller = SimpleNamespace(
-        type="message", role="user", text_content="ನಾನಾಗಲೇ ಹೇಳಿದ್ನಲ್ಲ ಬಜೆಟ್ ಹದಿನಾರು ಸಾವಿರ"
-    )
-    result = SimpleNamespace(
-        type="function_call_output",
-        name="rentals",
-        is_error=False,
-        output=search("Tilakwadi", 2, 16000),
-    )
-    reply, _ = b.trial_reply([caller, result])
-    assert reply.startswith("ಕ್ಷಮಿಸಿ,") and "ಹದಿನಾರು" not in reply
-    caller.text_content = "ಹದಿನೆಂಟು ಸಾವಿರ"
-    result.output = search("Tilakwadi", 2, 18000)
-    reply, _ = b.trial_reply([caller, result])
-    assert "17500" in reply and "ಕ್ಷಮಿಸಿ" not in reply and "BHK" not in reply
 
 
 def test_interrupted_tool_turn_suppresses_only_narration():
@@ -395,59 +310,18 @@ def test_interrupted_tool_turn_suppresses_only_narration():
         assert output[1].delta.tool_calls == [tool] and output[2] == end
         assert [part async for part in b.quiet_tool_turn(source([text, end]))] == [text, end]
         assert text.delta.content == "ಹುಡುಕ್ತೀನಿ"
-        assert len([part async for part in b.quiet_tool_turn(source([text] * 130))]) == 130
+        # Flushes promptly after max_buffer=24 instead of waiting for 128 chunks.
+        assert len([part async for part in b.quiet_tool_turn(source([text] * 30))]) == 30
 
     asyncio.run(run())
 
 
-def test_revised_budget_needs_unambiguous_rupees():
-    for text in (
-        "ಬಜೆಟ್ 16 ಲಕ್ಷ",
-        "ಬಜೆಟ್ 16000, ಪಾರ್ಕಿಂಗ್ ಇದೆಯಾ?",
-        "ಬಜೆಟ್ 16000 ಅಥವಾ 18000",
-        "ಬಜೆಟ್ 16",
-        "16000",
-    ):
-        assert b.revised_budget(text) is None
-    assert b.revised_budget("ಆ ಬಜೆಟ್ 16,000 ಅಷ್ಟೇ.") == 16000
-    assert b.revised_budget("ಅಯ್ಯೋ, ನಾನಾಗಲೇ ಹೇಳಿದ್ನಲ್ಲ, ಬಜೆಟ್ 16,000 ಅಷ್ಟೇ.") == 16000
+def test_multi_locality_structured_trial_search():
+    from apps.agent.trial import search
 
-
-def test_correction_rechecks_latest_rental_only():
-    from livekit.agents import llm
-
-    async def run():
-        events = []
-        agent = Ananya(None, events.append)
-        agent.locked = "kn"
-        ctx = llm.ChatContext()
-        await agent.actions.rentals("Tilakwadi", 2, 18000)
-        ctx.add_message(role="user", content="ಬಾಡಿಗೆಗೆ ಮನೆ ಬೇಕು")
-        ctx.add_message(role="assistant", content="ಒಂದು ಆಪ್ಷನ್ ಇದೆ")
-        agent.just_searched = True
-        msg = ctx.add_message(role="user", content="ಅಯ್ಯೋ, ನಾನಾಗಲೇ ಹೇಳಿದ್ನಲ್ಲ, ಬಜೆಟ್ 16,000 ಅಷ್ಟೇ.")
-        await agent.on_user_turn_completed(ctx, msg)
-        assert agent.actions.filters == ("Tilakwadi", 2, 16000)
-        assert "No active" in events[-1]
-        assert agent.short_reply.count("ಕ್ಷಮಿಸಿ") == 1
-        assert "16000" not in agent.short_reply
-        for line in ("ಸೈಟ್ ಮಾರಬೇಕು", "ಬಜೆಟ್ 25000"):
-            await agent.on_user_turn_completed(ctx, ctx.add_message(role="user", content=line))
-        assert len(events) == 2
-
-    asyncio.run(run())
-
-
-def test_local_spoken_terms():
-    assert spoken("2BHKಗೆ", "kn") == "ಟೂ ಬಿ ಎಚ್ ಕೆಗೆ"
-    assert spoken("3 ಬಿಎಚ್‌ಕೆ", "kn") == "ತ್ರೀ ಬಿ ಎಚ್ ಕೆ"
-    assert spoken("2 BHK", "en") == "two B H K"
-    assert spoken("ಎರಡು ಕೋಣೆಗಳು", "kn") == "ಎರಡು ಕೋಣೆಗಳು"
-    assert "ಮೂವತ್ತು ಬೈ ನಲವತ್ತು" in spoken("30×40 ಸೈಟ್", "kn")
-    assert b.property_question("ಲಿಫ್ಟ್ ಮತ್ತೆ ಕಾರ್ ಪಾರ್ಕಿಂಗ್ ಇದೆಯಾ?") == "ಲಿಫ್ಟ್ ಮತ್ತೆ ಪಾರ್ಕಿಂಗ್ ಬಗ್ಗೆ ಇಲ್ಲಿ ಡೀಟೇಲ್ಸ್ ಇಲ್ಲ."
-    assert b.property_question("deposit ಎಷ್ಟು?") == "ಡಿಪಾಸಿಟ್ ಬಗ್ಗೆ ಇಲ್ಲಿ ಡೀಟೇಲ್ಸ್ ಇಲ್ಲ."
-    assert b.property_question("ಡಿಪಾಸಿಟ್ ಎಷ್ಟು? ಆಫೀಸಿಗೆ ಕನೆಕ್ಟ್ ಮಾಡಿ") is None
-    assert b.property_question("ಬಜೆಟ್ 18000. parking ಇದೆಯಾ?") is None
-    assert "Owner" in b.kannada_turn("ನನ್ನ ಶಾಪ್ ಲೀಸ್‌ಗೆ ಕೊಡ್ಬೇಕು", None)
-    assert "acquire" in b.kannada_turn("ಸೈಟ್ ತಗೋಬೇಕು", None)
-    assert "Owner" not in b.kannada_turn("rent ಬಗ್ಗೆ ಕಾಲ್ ಕೊಡಬೇಕು", None)
+    assert "R1" in search("Tilakwadi", 2, 18000)
+    assert "R2" not in search("Tilakwadi", 2, 18000)
+    assert search("Tilakwadi", 2, 16000).startswith("No active match")
+    assert "R3" in search("ಶಹಾಪುರ", 2, 15000)
+    assert "parking: car" in search("ಹಿಂದವಾಡಿ", 3, 25000)
+    assert "lift: yes" in search("Sadashiv Nagar", 2, 20000)

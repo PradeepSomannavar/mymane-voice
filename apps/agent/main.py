@@ -30,20 +30,14 @@ from apps.agent.behavior import (
     Silence,
     T,
     V,
-    budget_pause,
     clean,
     delivery,
     endpoint,
-    intake_question,
     kannada_goodbye,
-    kannada_turn,
     listening_cue,
-    property_question,
     quiet_tool_turn,
-    rental_answer,
     repair_cue,
-    revised_budget,
-    trial_reply,
+    turn_hints,
     with_progress,
 )
 from apps.agent.isolator import IsolatorMode, IsolatorStatus, create_isolator
@@ -160,9 +154,6 @@ class Ananya(Agent):
         self.interruptions = 0
         self.closing = False
         self.recovering = False
-        self.just_searched = False
-        self.short_reply: str | None = None
-        self.goodbye = False
         self.overlap = False
         self.started = time.monotonic()
         self.sent: set[float] = set()
@@ -185,23 +176,6 @@ class Ananya(Agent):
             yield event
 
     async def llm_node(self, chat_ctx, tools, model_settings):
-        if self.short_reply:
-            yield self.short_reply
-            return
-        if self.goodbye:
-            yield "ಆಯ್ತು, ಧನ್ಯವಾದಗಳು."
-            return
-        if self.locked == "kn" and (reply := trial_reply(chat_ctx.items)):
-            self.just_searched = (
-                next(
-                    (m.name for m in reversed(chat_ctx.items) if m.type == "function_call_output"),
-                    None,
-                )
-                == "rentals"
-            )
-            line, self.closing = reply
-            yield line
-            return
         stream = Agent.default.llm_node(self, chat_ctx, tools, model_settings)
         if self.recovering:
             stream = quiet_tool_turn(stream)
@@ -224,36 +198,14 @@ class Ananya(Agent):
         )
         self.started = asyncio.get_running_loop().time()
         self.sent = set()
-        self.goodbye = target == "kn" and kannada_goodbye(text)
-        self.short_reply = budget_pause(text, turn_ctx.items) if target == "kn" else None
         previous = next(
             (m for m in reversed(turn_ctx.items) if m.type == "message" and m.role == "assistant"),
             None,
         )
-        opening = not any(
-            m.type == "message" and m.role == "user" and m.id != new_message.id
-            for m in turn_ctx.items
-        )
-        if target == "kn" and not self.short_reply:
-            self.short_reply = property_question(text)
-        if target == "kn" and opening:
-            self.short_reply = intake_question(text) or self.short_reply
-        can_correct = self.just_searched
-        self.just_searched = False
-        if (
-            target == "kn"
-            and can_correct
-            and self.actions.filters
-            and (amount := revised_budget(text))
-        ):
-            locality, beds, _ = self.actions.filters
-            result = await self.actions.rentals(locality, beds, amount)
-            self.short_reply = rental_answer(text, result)
-            self.just_searched = True
-        self.closing = self.goodbye
+        self.closing = target == "kn" and kannada_goodbye(text)
         pace, cue, self.wait = delivery(text)
         interrupted = previous is not None and getattr(previous, "interrupted", False)
-        self.recovering = target == "kn" and (interrupted or repair_cue(text))
+        self.recovering = interrupted or repair_cue(text)
         if interrupted:
             cue += " Caller interrupted. Drop the unfinished line. Answer their new point first, using corrected facts. Never restart the greeting."
         elif self.interruptions >= 2:
@@ -262,7 +214,7 @@ class Ananya(Agent):
             if self.voice is not None:
                 self.voice.update_options(pace=pace)
             self.pace = pace
-        instructions = BASE + "\n" + cue
+        instructions = BASE + "\n" + cue + "\n" + turn_hints(text, self.actions.seller_price)
         if target:
             instructions += (
                 f"\nSelected language: {NAMES[target]}. Keep every sentence in {NAMES[target]}, "
@@ -276,11 +228,9 @@ class Ananya(Agent):
             instructions += (
                 "\nKeep under 30 words. Ask at most one question. Never guess gender."
                 " Don't summarize the enquiry before asking. If just the rent ceiling is missing,"
-                " say only ತಿಂಗಳಿಗೆ ಎಷ್ಟರೊಳಗೆ ನೋಡೋಣ? If unclear, confirm only what is uncertain."
-                " At most two budget questions. If undecided accept immediately and stop."
-                " Do not claim availability before a search. Without a budget never search. No further questions after a refusal or wrong number."
+                " ask briefly for their monthly budget. At most two budget questions—if undecided,"
+                " accept warmly and stop. Do not claim availability before a search. Without a budget never search."
             )
-            instructions += "\n" + kannada_turn(text, self.actions.seller_price)
         if self.instructions != instructions:
             await self.update_instructions(instructions)
         # LiveKit snapshots the current turn before invoking this hook.
@@ -297,17 +247,26 @@ async def office_bed():
     # The bundled clip measures about -55 dBFS RMS. Bring it to -37 dBFS
     # before applying the profile's 18% mix, targeting about -52 dBFS.
     path = BuiltinAudioClip.OFFICE_AMBIENCE.path()
-    while True:
-        async with aclosing(audio_frames_from_file(path)) as frames:
-            async for frame in frames:
-                samples = np.frombuffer(frame.data, dtype=np.int16)
-                scaled = np.clip(samples.astype(np.int32) * 8, -32768, 32767).astype(np.int16)
-                yield rtc.AudioFrame(
-                    scaled.tobytes(),
-                    frame.sample_rate,
-                    frame.num_channels,
-                    frame.samples_per_channel,
-                )
+    try:
+        while True:
+            frames = audio_frames_from_file(path)
+            try:
+                async for frame in frames:
+                    samples = np.frombuffer(frame.data, dtype=np.int16)
+                    scaled = np.clip(samples.astype(np.int32) * 8, -32768, 32767).astype(np.int16)
+                    yield rtc.AudioFrame(
+                        scaled.tobytes(),
+                        frame.sample_rate,
+                        frame.num_channels,
+                        frame.samples_per_channel,
+                    )
+            finally:
+                try:
+                    await frames.aclose()
+                except RuntimeError:
+                    pass
+    except GeneratorExit:
+        return
 
 
 @server.rtc_session(agent_name=config.AGENT)
@@ -320,7 +279,8 @@ async def entry(ctx: JobContext):
         loudness=V.loudness if V.model == "bulbul:v4-flash" else None,
         speaker=V.speaker,
         pace=V.pace,
-        min_buffer_size=30,
+        min_buffer_size=200,
+        max_chunk_length=500,
         temperature=V.temperature,
         target_language_code=PROFILE.fallback_language + "-IN",
     )
