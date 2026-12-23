@@ -81,3 +81,13 @@ In Kannada, pause for unfinished phrases such as ನನ್ನ ಬಜೆಟ್…
 ### Kannada conversation check
 
 Keep Chaitra at 1.05× and listen for the difference between a pause and a confirmation. Ask for a Tilakwadi 2 BHK rental without giving a price. After the budget question, say “ಹ್ಮ್, ಸರಿ” and then “ಇನ್ನೂ ಬಜೆಟ್ ಫಿಕ್ಸ್ ಮಾಡಿಲ್ಲ”. Expect one shorter question, then a pause with no search. Supply ₹18,000 and check that the first search returns the ₹17,500 trial match. Finish with thanks. Test an explicit language switch separately. The short-turn wording is guidance and does not truncate speech.
+
+### Interruption and tone checks
+
+Keep the same voice, pace and pitch across runs. Use synthetic browser audio only. Listen to both sides and compare the caller speech start with the agent's stop event.
+
+- Interrupt the rental result with a lower budget. Listen for a single response to the new ceiling. The agent should drop the old quote and avoid announcing the search. If the caller is frustrated, listen for one brief apology.
+- Interrupt the seller acknowledgement to request staff. Expect the trial transfer limitation, without restarting seller intake.
+- Repeat without overlap. Check that a complete result still includes its price, and that a short acknowledgement does not change the language.
+
+Direct opening questions cover simple trial rental and seller phrases. Compound requests still use the language model. On recovery, the worker holds up to 128 model chunks to distinguish narration from a tool call. This can delay a free-form answer. Audio and transcripts stay out of Git.

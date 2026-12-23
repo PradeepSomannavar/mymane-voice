@@ -87,6 +87,36 @@ def delivery(text):
     return V.pace, "", 0
 
 
+async def quiet_tool_turn(stream):
+    """After a correction, suppress speculative narration if a tool will answer."""
+    pending = []
+    async with aclosing(stream):
+        async for part in stream:
+            pending.append(part)
+            delta = getattr(part, "delta", None)
+            if delta and delta.tool_calls:
+                # Preserve tool calls and usage even when text shares a chunk.
+                for chunk in pending:
+                    d = getattr(chunk, "delta", None)
+                    if d and d.content:
+                        chunk = chunk.model_copy(
+                            update={"delta": d.model_copy(update={"content": None})}
+                        )
+                    if not isinstance(chunk, str):
+                        yield chunk
+                async for rest in stream:
+                    yield rest
+                return
+            if len(pending) >= 128:
+                for chunk in pending:
+                    yield chunk
+                async for rest in stream:
+                    yield rest
+                return
+        for chunk in pending:
+            yield chunk
+
+
 async def with_progress(stream, lang, started, sent):
     """Keep one outstanding read. Only speak while waiting for the first useful delta."""
     loop = asyncio.get_running_loop()
@@ -199,6 +229,10 @@ def kannada_turn(text: str, seller_price: int | None) -> str:
             "A short acknowledgement is not a missing fact. If you asked an open question, "
             "rephrase it briefly once. Respect a real yes/no answer to a direct confirmation."
         )
+    if repair_cue(words):
+        hints.append(
+            "Briefly apologize once, then resolve the correction. Never ask again for a supplied detail."
+        )
     if seller_price:
         hints.append(
             f"Recorded asking price INR {seller_price}. A property correction alone is NOT "
@@ -218,6 +252,30 @@ def kannada_turn(text: str, seller_price: int | None) -> str:
             "If requesting a callback use staff_request(callback), explain no callback and stop."
         )
     return " ".join(hints)
+
+
+# Only fast-path complete, simple requests for the supported trial locality.
+# Other clauses (including amounts, corrections and handoffs) go to the model.
+RENTAL_OPEN = re.compile(
+    r"(?:(?:ಹಲೋ|ನಮಸ್ಕಾರ|ನನಗೆ|ನಮಗೆ)[ ,]+)*"
+    r"(?:ತಿಳಕವಾಡಿ|ಟಿಳಕವಾಡಿ|ತಿಲಕವಾಡಿ|tilakwadi)(?:ಯಲ್ಲಿ| ಸೈಡ್| ಕಡೆ| ಹತ್ತಿರ)?[ ,]+"
+    r"(?:(?:ಬಾಡಿಗೆಗೆ|ರೆಂಟ್‌ಗೆ|ರೆಂಟಿಗೆ) )?"
+    r"(?:[1-9]|ಟೂ|ಒನ್|ತ್ರೀ|ಎರಡು|ಮೂರು) *(?:bhk|ಬಿ[. ]*(?:ಎಚ್|ಹೆಚ್|ಹೆಚ್‌|ಎಚ್‌|ಎಚ|ಹೆಚ)[. ]*ಕೆ)"
+    r"(?: (?:ಮನೆ|ಫ್ಲಾಟ್))?(?: (?:ಬಾಡಿಗೆಗೆ|ರೆಂಟ್‌ಗೆ|ರೆಂಟಿಗೆ))? (?:ಬೇಕು|ಬೇಕಿತ್ತು|ಬೇಕಾಗಿತ್ತು)"
+)
+
+
+def intake_question(text: str) -> str | None:
+    words = clean(text)
+    if RENTAL_OPEN.fullmatch(words) and re.search("ಬಾಡಿಗೆಗೆ|ರೆಂಟ್‌ಗೆ|ರೆಂಟಿಗೆ", words):
+        return "ತಿಂಗಳಿಗೆ ಎಷ್ಟರೊಳಗೆ ನೋಡೋಣ?"
+    if re.fullmatch(r"(?:ನನ್ನ |ನಮ್ಮ )?(?:ಸೈಟ್|ಮನೆ|ಫ್ಲಾಟ್|ಪ್ಲಾಟ್) (?:ಮಾರಬೇಕಿತ್ತು|ಮಾರಬೇಕು)", words):
+        return "ಎಷ್ಟು ಬೆಲೆ ಅಂದ್ಕೊಂಡಿದ್ದೀರಾ?"
+    return None
+
+
+def repair_cue(text: str) -> bool:
+    return bool(re.search("ಹೇಳಿದ್ನ|ಹೇಳಿದ್ದ|ಹೇಳಿದೆನ|ಮೊದಲೇ ಹೇಳ|ಆಗಲೇ ಹೇಳ|ನಾನಾಗಲೇ ಹೇಳ|already told", clean(text)))
 
 
 def budget_pause(text: str, items) -> str | None:
@@ -273,24 +331,43 @@ def trial_reply(items) -> tuple[str, bool] | None:
         "Trial seller asking price INR "
     ):
         return "ಆಯ್ತು, ಬೆಲೆ ನೋಟ್ ಮಾಡ್ಕೊಂಡಿದ್ದೀನಿ. ಇನ್ನೂ ಲಿಸ್ಟ್ ಆಗಿಲ್ಲ.", False
-    if result.name == "rentals":
-        words = clean(item.text_content or "")
-        extra = ""
-        if re.search("ಪಾರ್ಕಿ|parking", words):
-            extra += " ಪಾರ್ಕಿಂಗ್ ಬಗ್ಗೆ ಮಾಹಿತಿ ಇಲ್ಲ."
-        if re.search("ಡಿಪಾ|ಡೆಪಾ|deposit", words):
-            extra += " ಡಿಪಾಸಿಟ್ ಬಗ್ಗೆ ಮಾಹಿತಿ ಇಲ್ಲ."
-        if result.output.startswith("No active match"):
-            return "ಅಷ್ಟು ಬಜೆಟ್‌ಗೆ ಅಲ್ಲಿ ಸದ್ಯ ಸಿಗ್ತಿಲ್ಲ." + extra, False
-        match = re.fullmatch(
-            r"\w+, Tilakwadi, (\d+) BHK, monthly rent INR (\d+)\. No visit slots\.", result.output
-        )
-        if match:
-            return f"ಟಿಳಕವಾಡಿ ಸೈಡ್ {match[1]} BHK ಇದೆ. ತಿಂಗಳಿಗೆ ₹{match[2]}." + extra, False
+    if result.name == "rentals" and (
+        answer := rental_answer(item.text_content or "", result.output)
+    ):
+        return answer, False
     if result.name != "staff_request":
         return None
     if "simulated callback request" in results[0].output:
         return "ಇದು ಟೆಸ್ಟ್ ಕಾಲ್. ಇಲ್ಲಿಂದ ಕಾಲ್‌ಬ್ಯಾಕ್ ರಿಕ್ವೆಸ್ಟ್ ಹೋಗಲ್ಲ.", True
     if "simulated handover request" in results[0].output:
         return "ಇದು ಟೆಸ್ಟ್ ಕಾಲ್. ಇಲ್ಲಿಂದ ಆಫೀಸಿಗೆ ಕನೆಕ್ಟ್ ಮಾಡೋಕಾಗಲ್ಲ.", True
+    return None
+
+
+def revised_budget(text: str) -> int | None:
+    """Only complete, unambiguous rupee changes. Leave compound requests to the model."""
+    match = re.fullmatch(
+        r"(?:(?:ಅಯ್ಯೋ|ಅಲ್ಲ|ನಾನಾಗಲೇ|ಆಗಲೇ|ಹೇಳಿದ್ನಲ್ಲ|ಹೇಳಿದ್ದೆ|ಇಲ್ಲ|ನನ್ನ|ಆ|ಈ|ತಿಂಗಳಿಗೆ)[ ,]+)*"
+        r"(?:ಬಜೆಟ್|ಬಜೆಟ್ಟು|budget)\s*₹?([0-9]{4,6}|[0-9]{1,2},[0-9]{3})"
+        r"(?: ರೂಪಾಯಿ)?(?: ಅಷ್ಟೇ| ಒಳಗೆ| ಮಾತ್ರ)?",
+        clean(text),
+    )
+    return int(match[1].replace(",", "")) if match else None
+
+
+def rental_answer(text: str, output: str) -> str | None:
+    words = clean(text)
+    prefix = "ಕ್ಷಮಿಸಿ, " if repair_cue(words) else ""
+    extra = ""
+    if re.search("ಪಾರ್ಕಿ|parking", words):
+        extra += " ಪಾರ್ಕಿಂಗ್ ಬಗ್ಗೆ ಮಾಹಿತಿ ಇಲ್ಲ."
+    if re.search("ಡಿಪಾ|ಡೆಪಾ|deposit", words):
+        extra += " ಡಿಪಾಸಿಟ್ ಬಗ್ಗೆ ಮಾಹಿತಿ ಇಲ್ಲ."
+    if output.startswith("No active match"):
+        return prefix + "ಅಷ್ಟು ಬಜೆಟ್‌ಗೆ ಅಲ್ಲಿ ಸದ್ಯ ಸಿಗ್ತಿಲ್ಲ." + extra
+    match = re.fullmatch(
+        r"\w+, Tilakwadi, (\d+) BHK, monthly rent INR (\d+)\. No visit slots\.", output
+    )
+    if match:
+        return prefix + f"ಒಂದು ಆಪ್ಷನ್ ಇದೆ, ತಿಂಗಳಿಗೆ ₹{match[2]}." + extra
     return None

@@ -340,3 +340,98 @@ def test_budget_pause_respects_the_last_question():
     assert b.budget_pause("ಬಜೆಟ್ ಫಿಕ್ಸ್ ಮಾಡಿಲ್ಲ, ಆಫೀಸಿಗೆ ಕನೆಕ್ಟ್ ಮಾಡಿ", [first]) is None
     assert b.budget_pause("ತಿಂಗಳಿಗೆ ಹದಿನೆಂಟು ಸಾವಿರ", [first, second]) is None
     assert b.budget_pause("ಗೊತ್ತಿಲ್ಲ", []) is None
+
+
+def test_direct_opening_preserves_other_intents():
+    rental = "ಹಲೋ, ತಿಳಕವಾಡಿ ಸೈಡ್ ಬಾಡಿಗೆಗೆ 2 ಬಿ.ಎಚ್.ಕೆ ಬೇಕಿತ್ತು."
+    for bhk in ("ಬಿ.ಎಚ್.ಕೆ", "ಬಿಹೆಚ್ಕೆ", "ಬಿಎಚ್‌ಕೆ", "BHK", "ಬಿ ಎಚ್ ಕೆ"):
+        assert b.intake_question(rental.replace("ಬಿ.ಎಚ್.ಕೆ", bhk)) == "ತಿಂಗಳಿಗೆ ಎಷ್ಟರೊಳಗೆ ನೋಡೋಣ?"
+    assert b.intake_question("ನನ್ನ ಸೈಟ್ ಮಾರಬೇಕಿತ್ತು.") == "ಎಷ್ಟು ಬೆಲೆ ಅಂದ್ಕೊಂಡಿದ್ದೀರಾ?"
+    for text in (
+        rental + " ಬಜೆಟ್ 18000",
+        rental + " ಪಾರ್ಕಿಂಗ್ ಇದೆಯಾ?",
+        "ನನ್ನ ಸೈಟ್ ಮಾರಬೇಕು, ಕಾಲ್ ಮಾಡಿ",
+        "ತಿಳಕವಾಡಿ ಸೈಡ್ 2 BHK ಬೇಕಿತ್ತು",
+    ):
+        assert b.intake_question(text) is None
+
+
+def test_repair_only_after_frustration():
+    from apps.agent.trial import search
+
+    caller = SimpleNamespace(
+        type="message", role="user", text_content="ನಾನಾಗಲೇ ಹೇಳಿದ್ನಲ್ಲ ಬಜೆಟ್ ಹದಿನಾರು ಸಾವಿರ"
+    )
+    result = SimpleNamespace(
+        type="function_call_output",
+        name="rentals",
+        is_error=False,
+        output=search("Tilakwadi", 2, 16000),
+    )
+    reply, _ = b.trial_reply([caller, result])
+    assert reply.startswith("ಕ್ಷಮಿಸಿ,") and "ಹದಿನಾರು" not in reply
+    caller.text_content = "ಹದಿನೆಂಟು ಸಾವಿರ"
+    result.output = search("Tilakwadi", 2, 18000)
+    reply, _ = b.trial_reply([caller, result])
+    assert "17500" in reply and "ಕ್ಷಮಿಸಿ" not in reply and "BHK" not in reply
+
+
+def test_interrupted_tool_turn_suppresses_only_narration():
+    from livekit.agents.llm.llm import ChatChunk, ChoiceDelta, FunctionToolCall
+
+    tool = FunctionToolCall(name="rentals", arguments="{}", call_id="search")
+    text = ChatChunk(id="1", delta=ChoiceDelta(content="ಹುಡುಕ್ತೀನಿ"))
+    action = ChatChunk(id="2", delta=ChoiceDelta(content=".", tool_calls=[tool]))
+    end = ChatChunk(id="3")
+
+    async def source(parts):
+        for part in parts:
+            yield part
+
+    async def run():
+        output = [part async for part in b.quiet_tool_turn(source([text, action, end]))]
+        assert output[0].delta.content is None and output[1].delta.content is None
+        assert output[1].delta.tool_calls == [tool] and output[2] == end
+        assert [part async for part in b.quiet_tool_turn(source([text, end]))] == [text, end]
+        assert text.delta.content == "ಹುಡುಕ್ತೀನಿ"
+        assert len([part async for part in b.quiet_tool_turn(source([text] * 130))]) == 130
+
+    asyncio.run(run())
+
+
+def test_revised_budget_needs_unambiguous_rupees():
+    for text in (
+        "ಬಜೆಟ್ 16 ಲಕ್ಷ",
+        "ಬಜೆಟ್ 16000, ಪಾರ್ಕಿಂಗ್ ಇದೆಯಾ?",
+        "ಬಜೆಟ್ 16000 ಅಥವಾ 18000",
+        "ಬಜೆಟ್ 16",
+        "16000",
+    ):
+        assert b.revised_budget(text) is None
+    assert b.revised_budget("ಆ ಬಜೆಟ್ 16,000 ಅಷ್ಟೇ.") == 16000
+    assert b.revised_budget("ಅಯ್ಯೋ, ನಾನಾಗಲೇ ಹೇಳಿದ್ನಲ್ಲ, ಬಜೆಟ್ 16,000 ಅಷ್ಟೇ.") == 16000
+
+
+def test_correction_rechecks_latest_rental_only():
+    from livekit.agents import llm
+
+    async def run():
+        events = []
+        agent = Ananya(None, events.append)
+        agent.locked = "kn"
+        ctx = llm.ChatContext()
+        await agent.actions.rentals("Tilakwadi", 2, 18000)
+        ctx.add_message(role="user", content="ಬಾಡಿಗೆಗೆ ಮನೆ ಬೇಕು")
+        ctx.add_message(role="assistant", content="ಒಂದು ಆಪ್ಷನ್ ಇದೆ")
+        agent.just_searched = True
+        msg = ctx.add_message(role="user", content="ಅಯ್ಯೋ, ನಾನಾಗಲೇ ಹೇಳಿದ್ನಲ್ಲ, ಬಜೆಟ್ 16,000 ಅಷ್ಟೇ.")
+        await agent.on_user_turn_completed(ctx, msg)
+        assert agent.actions.filters == ("Tilakwadi", 2, 16000)
+        assert "No active" in events[-1]
+        assert agent.short_reply.count("ಕ್ಷಮಿಸಿ") == 1
+        assert "16000" not in agent.short_reply
+        for line in ("ಸೈಟ್ ಮಾರಬೇಕು", "ಬಜೆಟ್ 25000"):
+            await agent.on_user_turn_completed(ctx, ctx.add_message(role="user", content=line))
+        assert len(events) == 2
+
+    asyncio.run(run())

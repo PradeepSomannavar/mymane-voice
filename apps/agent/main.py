@@ -33,9 +33,14 @@ from apps.agent.behavior import (
     clean,
     delivery,
     endpoint,
+    intake_question,
     kannada_goodbye,
     kannada_turn,
     listening_cue,
+    quiet_tool_turn,
+    rental_answer,
+    repair_cue,
+    revised_budget,
     trial_reply,
     with_progress,
 )
@@ -143,7 +148,9 @@ class Ananya(Agent):
         self.pace = V.pace
         self.interruptions = 0
         self.closing = False
-        self.budget_reply: str | None = None
+        self.recovering = False
+        self.just_searched = False
+        self.short_reply: str | None = None
         self.goodbye = False
         self.overlap = False
         self.started = time.monotonic()
@@ -167,17 +174,26 @@ class Ananya(Agent):
             yield event
 
     async def llm_node(self, chat_ctx, tools, model_settings):
-        if self.budget_reply:
-            yield self.budget_reply
+        if self.short_reply:
+            yield self.short_reply
             return
         if self.goodbye:
             yield "ಆಯ್ತು, ಧನ್ಯವಾದಗಳು."
             return
         if self.locked == "kn" and (reply := trial_reply(chat_ctx.items)):
+            self.just_searched = (
+                next(
+                    (m.name for m in reversed(chat_ctx.items) if m.type == "function_call_output"),
+                    None,
+                )
+                == "rentals"
+            )
             line, self.closing = reply
             yield line
             return
         stream = Agent.default.llm_node(self, chat_ctx, tools, model_settings)
+        if self.recovering:
+            stream = quiet_tool_turn(stream)
         async with aclosing(
             with_progress(stream, self.locked or PROFILE.fallback_language, self.started, self.sent)
         ) as parts:
@@ -196,10 +212,36 @@ class Ananya(Agent):
         self.started = asyncio.get_running_loop().time()
         self.sent = set()
         self.goodbye = target == "kn" and kannada_goodbye(text)
-        self.budget_reply = budget_pause(text, turn_ctx.items) if target == "kn" else None
+        self.short_reply = budget_pause(text, turn_ctx.items) if target == "kn" else None
+        previous = next(
+            (m for m in reversed(turn_ctx.items) if m.type == "message" and m.role == "assistant"),
+            None,
+        )
+        opening = not any(
+            m.type == "message" and m.role == "user" and m.id != new_message.id
+            for m in turn_ctx.items
+        )
+        if target == "kn" and opening:
+            self.short_reply = intake_question(text) or self.short_reply
+        can_correct = self.just_searched
+        self.just_searched = False
+        if (
+            target == "kn"
+            and can_correct
+            and self.actions.filters
+            and (amount := revised_budget(text))
+        ):
+            locality, beds, _ = self.actions.filters
+            result = await self.actions.rentals(locality, beds, amount)
+            self.short_reply = rental_answer(text, result)
+            self.just_searched = True
         self.closing = self.goodbye
         pace, cue, self.wait = delivery(text)
-        if self.interruptions >= 2:
+        interrupted = previous is not None and getattr(previous, "interrupted", False)
+        self.recovering = target == "kn" and (interrupted or repair_cue(text))
+        if interrupted:
+            cue += " Caller interrupted. Drop the unfinished line. Answer their new point first, using corrected facts. Never restart the greeting."
+        elif self.interruptions >= 2:
             cue += " Keep the next answer particularly brief."
         if pace != self.pace:
             if self.voice is not None:
