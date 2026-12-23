@@ -1,79 +1,44 @@
-"""M1 synthetic fixtures and in-memory tools. No CRM, phone, calendar or storage access."""
+"""M1 structured real-estate tools backed by an in-memory repository.
+
+No CRM, database, phone, calendar, or storage writes occur in M1.
+Switching caller intent mid-call clears unrelated filters from prior intents.
+"""
+
+from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from livekit.agents import function_tool
 
-
-@dataclass(frozen=True)
-class Rental:
-    reference: str
-    locality: str
-    bedrooms: int
-    monthly_inr: int
-    active: bool
-    parking: str | None = None
-    lift: bool | None = None
-    deposit_inr: int | None = None
-
-
-# Synthetic M1 trial inventory across Belagavi localities (R1 active, R2 withdrawn).
-RENTALS = (
-    Rental("R1", "Tilakwadi", 2, 17500, True),
-    Rental("R2", "Tilakwadi", 2, 15000, False),
-    Rental("R3", "Shahapur", 2, 14500, True, parking="two-wheeler", lift=False, deposit_inr=50000),
-    Rental("R4", "Hindwadi", 3, 24000, True, parking="car", lift=True, deposit_inr=100000),
-    Rental("R5", "Sadashiv Nagar", 2, 19000, True, parking="car", lift=True, deposit_inr=75000),
-    Rental("R6", "Hanuman Nagar", 3, 22000, True, parking="car", lift=False, deposit_inr=80000),
+from apps.agent.inventory import (
+    DEFAULT_INVENTORY,
+    IntentKind,
+    InventoryRepository,
+    LeadRecord,
+    PropertyListing,
+    normalize_property_type,
 )
 
-LOCALITY_ALIASES: dict[str, str] = {
-    "tilakwadi": "tilakwadi",
-    "ತಿಳಕವಾಡಿ": "tilakwadi",
-    "ಟಿಳಕವಾಡಿ": "tilakwadi",
-    "ತಿಲಕವಾಡಿ": "tilakwadi",
-    "तिलकवाड़ी": "tilakwadi",
-    "टिळकवाडी": "tilakwadi",
-    "तिलकवाडी": "tilakwadi",
-    "पिळकवाडी": "tilakwadi",
-    "shahapur": "shahapur",
-    "ಶಹಾಪುರ": "shahapur",
-    "ಶಹಾಪುರ್": "shahapur",
-    "शाहपुर": "shahapur",
-    "शहापूर": "shahapur",
-    "hindwadi": "hindwadi",
-    "ಹಿಂದವಾಡಿ": "hindwadi",
-    "हिंदवाड़ी": "hindwadi",
-    "हिंदवाडी": "hindwadi",
-    "sadashivnagar": "sadashiv nagar",
-    "ಸದಾಶಿವನಗರ": "sadashiv nagar",
-    "सदाशिवनगर": "sadashiv nagar",
-    "hanumannagar": "hanuman nagar",
-    "ಹನುಮಾನ್‌ನಗರ": "hanuman nagar",
-    "ಹನುಮಾನನಗರ": "hanuman nagar",
-    "हनुमाननगर": "hanuman nagar",
-}
 
-
-def normalize_locality(locality: str) -> str:
-    compact = "".join(locality.casefold().split())
-    if compact in LOCALITY_ALIASES:
-        return LOCALITY_ALIASES[compact]
-    for alias, canonical in LOCALITY_ALIASES.items():
-        if alias in compact:
-            return canonical
-    if "hindawadi" in compact or "hindwadi" in compact:
-        return "hindwadi"
-    if "tilak" in compact or "tilakwadi" in compact:
-        return "tilakwadi"
-    if "shahpur" in compact or "shahapur" in compact:
-        return "shahapur"
-    return locality.strip().casefold()
-
-
-def _format_rental(row: Rental) -> str:
+def _format_listing(row: PropertyListing) -> str:
+    parts = [row.reference, row.locality]
+    if row.bedrooms is not None:
+        parts.append(f"{row.bedrooms} BHK {row.property_type}")
+    else:
+        parts.append(row.property_type)
+    if row.dimensions:
+        parts.append(
+            f"{row.dimensions} ({row.area_sqft} sq.ft)" if row.area_sqft else row.dimensions
+        )
+    elif row.area_sqft:
+        parts.append(f"{row.area_sqft} sq.ft")
+    if row.transaction == "rent":
+        parts.append(f"monthly rent INR {row.price_inr}")
+    elif row.transaction == "lease":
+        parts.append(f"monthly lease INR {row.price_inr}")
+    else:
+        parts.append(f"asking price INR {row.price_inr}")
     extras = []
     if row.parking is not None:
         extras.append(f"parking: {row.parking}")
@@ -82,68 +47,221 @@ def _format_rental(row: Rental) -> str:
     if row.deposit_inr is not None:
         extras.append(f"deposit INR {row.deposit_inr}")
     detail = f" Details: {', '.join(extras)}." if extras else ""
-    return (
-        f"{row.reference}, {row.locality}, {row.bedrooms} BHK, "
-        f"monthly rent INR {row.monthly_inr}.{detail} No visit slots."
-    )
+    return f"{', '.join(parts)}.{detail} Updated {row.updated_on}. No visit slots."
 
 
 def search(locality: str, bedrooms: int, budget: int) -> str:
-    name = normalize_locality(locality)
-    matches = [
-        row
-        for row in RENTALS
-        if row.active
-        and row.locality.casefold() == name
-        and row.bedrooms == bedrooms
-        and row.monthly_inr <= budget
-    ]
+    """Backward-compatible helper for rental search checks."""
+    matches = DEFAULT_INVENTORY.search_rentals(locality, bedrooms, budget)
     if matches:
-        return " ".join(_format_rental(row) for row in matches)
+        return " ".join(_format_listing(row) for row in matches)
     return "No active match. State the result briefly and stop."
 
 
 class TrialActions:
-    def __init__(self, notify: Callable[[str], None] | None = None):
+    def __init__(
+        self,
+        notify: Callable[[str], None] | None = None,
+        repository: InventoryRepository = DEFAULT_INVENTORY,
+    ) -> None:
         self.notify = notify
+        self.repository = repository
+        self.active_intent: IntentKind | None = None
+        self.active_filters: dict[str, Any] = {}
+        self.filters: tuple[str, int, int] | None = None
         self.seller_price: int | None = None
+        self.leads: list[LeadRecord] = []
         self.requests: set[str] = set()
         self.checks = 0
-        self.filters: tuple[str, int, int] | None = None
 
-    def report(self, label: str):
+    def report(self, label: str) -> None:
         if self.notify:
             self.notify(label)
+
+    def _switch_intent(self, intent: IntentKind) -> None:
+        if self.active_intent != intent:
+            self.active_intent = intent
+            self.active_filters = {}
+            if intent != "rent":
+                self.filters = None
+
+    def _record_lead(self, lead: LeadRecord) -> bool:
+        if lead in self.leads:
+            return False
+        self.leads.append(lead)
+        return True
 
     @function_tool
     async def rentals(self, locality: str, bedrooms: int, monthly_inr: int) -> str:
         """Search active rentals by locality, bedroom count and monthly ceiling in rupees."""
+        if monthly_inr <= 0 or bedrooms <= 0:
+            return "Invalid rental criteria. Ask for clarification."
+        self._switch_intent("rent")
         self.filters = (locality, bedrooms, monthly_inr)
-        result = search(locality, bedrooms, monthly_inr)
-        if result.startswith("No active"):
+        self.active_filters = {
+            "locality": locality,
+            "bedrooms": bedrooms,
+            "monthly_inr": monthly_inr,
+        }
+        matches = self.repository.search_rentals(locality, bedrooms, monthly_inr)
+        if not matches:
             self.report("Rental search · No active match")
-        else:
-            ref = result.split(",", 1)[0]
-            self.report(f"Rental search · {ref} matched")
-        return result
+            return "No active match. State the result briefly and stop."
+        refs = ", ".join(row.reference for row in matches)
+        self.report(f"Rental search · {refs} matched")
+        return " ".join(_format_listing(row) for row in matches)
 
     @function_tool
-    async def seller_intake(self, asking_inr: int) -> str:
-        """Capture or correct the seller's explicit total asking price in rupees for this trial."""
+    async def search_purchase(
+        self,
+        locality: str,
+        property_type: str,
+        max_inr: int,
+        bedrooms: int | None = None,
+    ) -> str:
+        """Search active properties for sale (flat, house, plot/site, shop) by locality and max total price in rupees."""
+        if max_inr <= 0:
+            return "Invalid purchase budget. Ask for clarification."
+        self._switch_intent("buy")
+        kind = normalize_property_type(property_type)
+        self.active_filters = {
+            "locality": locality,
+            "property_type": kind or property_type,
+            "max_inr": max_inr,
+            "bedrooms": bedrooms,
+        }
+        matches = self.repository.search_sales(locality, kind, max_inr, bedrooms=bedrooms)
+        if not matches:
+            self.report("Purchase search · No active match")
+            return "No active sale listing matched. State the result briefly and stop."
+        refs = ", ".join(row.reference for row in matches)
+        self.report(f"Purchase search · {refs} matched")
+        return " ".join(_format_listing(row) for row in matches)
+
+    @function_tool
+    async def search_lease(
+        self,
+        locality: str,
+        property_type: str,
+        max_monthly_inr: int,
+    ) -> str:
+        """Search active commercial or residential properties available to take on lease by locality and monthly budget in rupees."""
+        if max_monthly_inr <= 0:
+            return "Invalid lease budget. Ask for clarification."
+        self._switch_intent("lease_seek")
+        kind = normalize_property_type(property_type)
+        self.active_filters = {
+            "locality": locality,
+            "property_type": kind or property_type,
+            "max_monthly_inr": max_monthly_inr,
+        }
+        matches = self.repository.search_leases(locality, kind, max_monthly_inr)
+        if not matches:
+            self.report("Lease search · No active match")
+            return "No active lease listing matched. State the result briefly and stop."
+        refs = ", ".join(row.reference for row in matches)
+        self.report(f"Lease search · {refs} matched")
+        return " ".join(_format_listing(row) for row in matches)
+
+    @function_tool
+    async def buyer_intake(
+        self,
+        property_type: str,
+        locality: str,
+        max_inr: int | None = None,
+        bedrooms: int | None = None,
+        raw_expression: str = "",
+    ) -> str:
+        """Capture a buyer's requirement for follow-up in this trial when no listing matches or budget is flexible."""
+        if max_inr is not None and max_inr <= 0:
+            return "Invalid budget amount. Ask for clarification."
+        self._switch_intent("buy")
+        kind = normalize_property_type(property_type) or property_type.strip()
+        lead = LeadRecord(
+            intent="buy",
+            property_type=kind,
+            locality=locality.strip(),
+            amount_inr=max_inr,
+            raw_expression=raw_expression.strip(),
+            bedrooms=bedrooms,
+        )
+        if self._record_lead(lead):
+            self.report("Buyer requirement noted for this trial")
+        return "Buyer requirement noted for this trial only. No CRM record saved."
+
+    @function_tool
+    async def seller_intake(
+        self,
+        asking_inr: int,
+        property_type: str = "property",
+        locality: str = "",
+        raw_expression: str = "",
+    ) -> str:
+        """Capture or correct a seller's explicit total asking price in rupees for this trial."""
         if asking_inr <= 0:
             return "Invalid asking price. Ask for clarification."
+        self._switch_intent("sell")
+        kind = normalize_property_type(property_type) or property_type.strip() or "property"
+        lead = LeadRecord(
+            intent="sell",
+            property_type=kind,
+            locality=locality.strip(),
+            amount_inr=asking_inr,
+            raw_expression=raw_expression.strip(),
+        )
         if self.seller_price != asking_inr:
             self.seller_price = asking_inr
             self.report("Seller asking price captured for this trial")
-        self.filters = None
+        self._record_lead(lead)
+        self.active_filters = {
+            "property_type": kind,
+            "locality": locality.strip(),
+            "asking_inr": asking_inr,
+        }
         return f"Trial seller asking price INR {asking_inr}. No listing was published."
 
     @function_tool
-    async def check_visit(self) -> str:
-        """Check visit availability in the trial calendar for any requested date."""
+    async def lessor_intake(
+        self,
+        property_type: str,
+        locality: str,
+        expected_monthly_inr: int | None = None,
+        raw_expression: str = "",
+    ) -> str:
+        """Capture an owner offering a shop, office, flat, or house for lease or rent in this trial."""
+        if expected_monthly_inr is not None and expected_monthly_inr <= 0:
+            return "Invalid expected rent or lease amount. Ask for clarification."
+        self._switch_intent("lease_offer")
+        kind = normalize_property_type(property_type) or property_type.strip()
+        lead = LeadRecord(
+            intent="lease_offer",
+            property_type=kind,
+            locality=locality.strip(),
+            amount_inr=expected_monthly_inr,
+            raw_expression=raw_expression.strip(),
+        )
+        if self._record_lead(lead):
+            self.report("Owner lease offer noted for this trial")
+        self.active_filters = {
+            "property_type": kind,
+            "locality": locality.strip(),
+            "expected_monthly_inr": expected_monthly_inr,
+        }
+        return "Owner lease offer noted for this trial only. No listing was published."
+
+    @function_tool
+    async def check_visit(self, listing_ref: str = "", preferred_date: str = "") -> str:
+        """Check visit availability in the trial calendar. Never confirms a booking."""
         self.checks += 1
-        self.report("Visit checked · No slots available")
-        return "No available slots on any date. No booking made."
+        label = (
+            f"Visit checked ({listing_ref}) · No slots available"
+            if listing_ref.strip()
+            else "Visit checked · No slots available"
+        )
+        self.report(label)
+        return (
+            "No available slots on any date. No booking made. Offer human follow-up if requested."
+        )
 
     @function_tool
     async def staff_request(self, kind: Literal["handover", "callback"]) -> str:
