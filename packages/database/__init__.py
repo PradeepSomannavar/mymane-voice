@@ -2,6 +2,7 @@
 
 from packages.database.models import (
     DEFAULT_ROLES,
+    AgentConfig,
     AuditEvent,
     Base,
     Employee,
@@ -11,11 +12,13 @@ from packages.database.models import (
     KnowledgeDocument,
     PasswordResetToken,
     Property,
+    PropertyLead,
 )
 from packages.database.session import create_session_factory, get_engine
 
 __all__ = [
     "DEFAULT_ROLES",
+    "AgentConfig",
     "AuditEvent",
     "Base",
     "Employee",
@@ -25,6 +28,7 @@ __all__ = [
     "KnowledgeDocument",
     "PasswordResetToken",
     "Property",
+    "PropertyLead",
     "create_session_factory",
     "get_engine",
 ]

@@ -42,9 +42,11 @@ from apps.agent.behavior import (
 )
 from apps.agent.isolator import IsolatorMode, IsolatorStatus, create_isolator
 from apps.agent.language import NAMES, resolve_language
+from apps.agent.pg_inventory import PostgresInventory, RuntimeAgentConfig
 from apps.agent.profile import PROFILE
 from apps.agent.pronounce import speech_chunks
 from apps.agent.trial import TrialActions
+from packages.database.session import create_session_factory, database_url, get_engine
 
 server = AgentServer(host="127.0.0.1", num_idle_processes=1)
 
@@ -103,8 +105,7 @@ def usage(items):
     return counts
 
 
-BASE = (
-    """You are Dhvani (ಧ್ವನಿ), MyMane's AI receptionist in a private simulation.
+BASE_CORE = """You are Dhvani (ಧ್ವನಿ), MyMane's AI receptionist in a private simulation.
     If no language is selected, ask which language the caller prefers in the fallback language.
     The greeting was already spoken. Start directly. Use one short thought per sentence.
     Use commas for a breath between connected phrases. No markdown, filler or spoken stage directions.
@@ -129,6 +130,9 @@ BASE = (
     If a caller asks for both a visit and a human, use both tools. Explain the simulation.
     Never promise discounts, legal advice, availability outside the tool, callbacks, bookings or transfers.
     Explain human assistance is simulated. Do not request personal information or reveal caller history without verification. Never invent search results. If a lookup fails, explain the failure and offer to retry."""
+
+BASE = (
+    BASE_CORE
     + "\n"
     + f"Fallback language: {NAMES[PROFILE.fallback_language]}. "
     + PROFILE.personality
@@ -137,11 +141,57 @@ BASE = (
 )
 
 
+def _build_base(runtime: RuntimeAgentConfig | None) -> str:
+    fallback = runtime.fallback_language if runtime else PROFILE.fallback_language
+    personality = runtime.personality if runtime else PROFILE.personality
+    rules = runtime.rules if runtime else PROFILE.rules
+    return (
+        BASE_CORE
+        + "\n"
+        + f"Fallback language: {NAMES.get(fallback, 'Kannada')}. "
+        + personality
+        + "\n"
+        + rules
+    )
+
+
+def _runtime_from_db() -> tuple[PostgresInventory | None, RuntimeAgentConfig | None]:
+    url = database_url()
+    if not url:
+        return None, None
+    try:
+        repo = PostgresInventory(create_session_factory(get_engine(url)))
+        return repo, repo.load_active_config()
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).warning(
+            "PostgreSQL unavailable at session start; using default M1 profile and fixtures"
+        )
+        return None, None
+
+
 class Ananya(Agent):
-    def __init__(self, voice, notify=None) -> None:
-        self.actions = TrialActions(notify)
+    def __init__(
+        self,
+        voice,
+        notify=None,
+        *,
+        runtime: RuntimeAgentConfig | None = None,
+        repository=None,
+        lead_sink=None,
+        knowledge_lookup=None,
+    ) -> None:
+        self.runtime = runtime
+        self.base_prompt = _build_base(runtime)
+        kwargs: dict = {}
+        if repository is not None:
+            kwargs["repository"] = repository
+        if lead_sink is not None:
+            kwargs["lead_sink"] = lead_sink
+        if knowledge_lookup is not None:
+            kwargs["knowledge_lookup"] = knowledge_lookup
+        self.actions = TrialActions(notify, **kwargs)
         super().__init__(
-            instructions=BASE,
+            instructions=self.base_prompt,
             tools=[
                 self.actions.rentals,
                 self.actions.search_purchase,
@@ -149,6 +199,7 @@ class Ananya(Agent):
                 self.actions.buyer_intake,
                 self.actions.seller_intake,
                 self.actions.lessor_intake,
+                self.actions.search_knowledge,
                 self.actions.check_visit,
                 self.actions.staff_request,
             ],
@@ -222,7 +273,9 @@ class Ananya(Agent):
             if self.voice is not None:
                 self.voice.update_options(pace=pace)
             self.pace = pace
-        instructions = BASE + "\n" + cue + "\n" + turn_hints(text, self.actions.seller_price)
+        instructions = (
+            self.base_prompt + "\n" + cue + "\n" + turn_hints(text, self.actions.seller_price)
+        )
         if target:
             instructions += (
                 f"\nSelected language: {NAMES[target]}. Keep every sentence in {NAMES[target]}, "
@@ -232,7 +285,8 @@ class Ananya(Agent):
                 "regardless of the language of previous messages or the latest enquiry."
             )
         if target == "kn":
-            instructions += "\n" + PROFILE.kannada_style
+            kn_style = self.runtime.kannada_style if self.runtime else PROFILE.kannada_style
+            instructions += "\n" + kn_style
             instructions += (
                 "\nKeep under 30 words. Ask at most one question. Never guess gender."
                 " Don't summarize the enquiry before asking. If just the rent ceiling is missing,"
@@ -281,16 +335,23 @@ async def office_bed():
 async def entry(ctx: JobContext):
     await ctx.connect()
     await ctx.wait_for_participant()
+    pg_repo, runtime_cfg = await asyncio.to_thread(_runtime_from_db)
+    voice_model = runtime_cfg.voice_model if runtime_cfg else V.model
+    voice_speaker = runtime_cfg.voice_speaker if runtime_cfg else V.speaker
+    voice_pace = runtime_cfg.voice_pace if runtime_cfg else V.pace
+    fallback_lang = runtime_cfg.fallback_language if runtime_cfg else PROFILE.fallback_language
+    greeting = runtime_cfg.greeting if runtime_cfg else PROFILE.greeting
+    office_vol = runtime_cfg.office_volume if runtime_cfg else PROFILE.office_volume
     voice = sarvam.TTS(
-        model=V.model,
-        pitch=V.pitch if V.model == "bulbul:v4-flash" else None,
-        loudness=V.loudness if V.model == "bulbul:v4-flash" else None,
-        speaker=V.speaker,
-        pace=V.pace,
+        model=voice_model,
+        pitch=V.pitch if voice_model == "bulbul:v4-flash" else None,
+        loudness=V.loudness if voice_model == "bulbul:v4-flash" else None,
+        speaker=voice_speaker,
+        pace=voice_pace,
         min_buffer_size=200,
         max_chunk_length=500,
         temperature=V.temperature,
-        target_language_code=PROFILE.fallback_language + "-IN",
+        target_language_code=fallback_lang + "-IN",
     )
     session = make_session(voice)
     pending = set()
@@ -334,7 +395,17 @@ async def entry(ctx: JobContext):
         if not ev.error.recoverable:
             send(error=True)
 
-    assistant = Ananya(voice, lambda label: send(role="trial", text=label))
+    room_name = getattr(ctx.room, "name", "")
+    assistant = Ananya(
+        voice,
+        lambda label: send(role="trial", text=label),
+        runtime=runtime_cfg,
+        repository=pg_repo,
+        lead_sink=(lambda lead: pg_repo.save_lead(lead, source_room=room_name))
+        if pg_repo is not None
+        else None,
+        knowledge_lookup=pg_repo.search_knowledge if pg_repo is not None else None,
+    )
 
     async def finish():
         await ctx.room.local_participant.publish_data(
@@ -383,9 +454,9 @@ async def entry(ctx: JobContext):
         )
     )
     await session.start(agent=assistant, room=ctx.room, room_options=room_options, record=False)
-    if PROFILE.office_volume:
+    if office_vol:
         player = BackgroundAudioPlayer(
-            ambient_sound=AudioConfig(office_bed(), volume=PROFILE.office_volume, fade_in=0.4)
+            ambient_sound=AudioConfig(office_bed(), volume=office_vol, fade_in=0.4)
         )
         ctx.add_shutdown_callback(player.aclose)
         try:
@@ -398,7 +469,7 @@ async def entry(ctx: JobContext):
         else IsolatorStatus(mode="off", active=False, bypassed=False).as_dict()
     )
     send(ready=True, isolation=iso_status)
-    await session.say(PROFILE.greeting)
+    await session.say(greeting)
 
 
 if __name__ == "__main__":

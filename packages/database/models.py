@@ -10,6 +10,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -218,4 +219,46 @@ class KnowledgeDocument(Base):
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+
+class AgentConfig(Base):
+    __tablename__ = "agent_configs"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, unique=True)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, index=True)
+    greeting: Mapped[str] = mapped_column(Text, nullable=False)
+    fallback_language: Mapped[str] = mapped_column(String(8), nullable=False, default="kn")
+    office_volume: Mapped[float] = mapped_column(Float, nullable=False, default=0.18)
+    voice_model: Mapped[str] = mapped_column(String(32), nullable=False, default="bulbul:v4-flash")
+    voice_speaker: Mapped[str] = mapped_column(
+        String(80), nullable=False, default="chaitra_kn_conversation"
+    )
+    voice_pace: Mapped[float] = mapped_column(Float, nullable=False, default=1.05)
+    kannada_style: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    personality: Mapped[str] = mapped_column(Text, nullable=False)
+    rules: Mapped[str] = mapped_column(Text, nullable=False)
+    updated_by_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("employees.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, index=True
+    )
+
+
+class PropertyLead(Base):
+    __tablename__ = "property_leads"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    intent: Mapped[str] = mapped_column(String(24), nullable=False, index=True)
+    property_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    locality: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    amount_inr: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    raw_expression: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    bedrooms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    source_room: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="new", index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, index=True
     )
