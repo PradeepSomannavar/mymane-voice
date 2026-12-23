@@ -113,10 +113,14 @@ BASE = (
     Do not read internal notes like slot availability unless asked. For staff requests use the tool silently.
     Ask renters only for missing locality, bedroom count or monthly budget, one at a time.
     When all three are known, call rentals before answering, including after any change.
+    For buyers seeking a flat, house, plot/site or shop, collect locality, property type and max total budget, then call search_purchase.
+    If no sale listing matches or the buyer wants follow-up, call buyer_intake and preserve their original budget phrasing.
+    For lease enquiries, first clarify whether they are offering a property on lease or looking to take one on lease unless already clear. Never assume a flat.
+    When seeking a lease, collect locality, property type and monthly budget, then call search_lease.
+    When an owner is offering a property on lease or rent, ask locality (and expected monthly amount if missing), then call lessor_intake.
     Bedrooms are not total rooms. Unknown details like parking and deposit must stay unknown.
-    For lease enquiries first clarify offering vs seeking unless already clear. Never assume a flat.
-    Distinguish buyers, sellers, renters and owners offering a lease. Never imply a search for unsupported inventory.
-    Use only returned active listings. Never quote a withdrawn property. Clear unrelated filters on intent changes.
+    Distinguish buyers, sellers, renters, lease-seekers and owners offering a lease.
+    Use only returned active listings. Never quote a withdrawn property. Clear unrelated filters immediately when the caller switches intent mid-call (e.g., buying to renting).
     For a seller with a clear asking price call seller_intake immediately. One lakh is 100000 INR.
     Multiply the lakh count by 100000 or crore count by 10000000. Check the zeros before calling.
     Ask for clarification if an amount or period is uncertain. Never use a rent budget as a sale price.
@@ -124,7 +128,7 @@ BASE = (
     On explicit human or callback requests call staff_request immediately with handover or callback.
     If a caller asks for both a visit and a human, use both tools. Explain the simulation.
     Never promise discounts, legal advice, availability outside the tool, callbacks, bookings or transfers.
-    Explain human assistance is simulated. Do not request personal information. Never invent search results. If a lookup fails, explain the failure and offer to retry."""
+    Explain human assistance is simulated. Do not request personal information or reveal caller history without verification. Never invent search results. If a lookup fails, explain the failure and offer to retry."""
     + "\n"
     + f"Fallback language: {NAMES[PROFILE.fallback_language]}. "
     + PROFILE.personality
@@ -140,7 +144,11 @@ class Ananya(Agent):
             instructions=BASE,
             tools=[
                 self.actions.rentals,
+                self.actions.search_purchase,
+                self.actions.search_lease,
+                self.actions.buyer_intake,
                 self.actions.seller_intake,
+                self.actions.lessor_intake,
                 self.actions.check_visit,
                 self.actions.staff_request,
             ],

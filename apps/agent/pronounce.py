@@ -324,7 +324,7 @@ AMOUNT = re.compile(
 TRAILING_AMOUNT = re.compile(
     rf"(?<![\w.,₹])({VALUE}(?:\.\d+)?)(?!\d|[,.]\d)"
     r"(?:\s*(crores?|cr|lakhs?|lac|l|ಕೋಟಿ|ಲಕ್ಷ|करोड़|कोटी|लाख)\b)?"
-    r"\s*(?:\bINR\b|\bRs\.?)",
+    r"\s*(?:\bINR\b|\bRs\.?|ರೂ\.)",
     re.IGNORECASE,
 )
 MEASURE = re.compile(
