@@ -29,11 +29,13 @@ from apps.agent.behavior import (
     Silence,
     T,
     V,
+    budget_pause,
     clean,
     delivery,
     endpoint,
     kannada_goodbye,
     kannada_turn,
+    listening_cue,
     trial_reply,
     with_progress,
 )
@@ -106,7 +108,8 @@ BASE = (
     For lease enquiries first clarify offering vs seeking unless already clear. Never assume a flat.
     Distinguish buyers, sellers, renters and owners offering a lease. Never imply a search for unsupported inventory.
     Use only returned active listings. Never quote a withdrawn property. Clear unrelated filters on intent changes.
-    For a seller call seller_intake with the stated price, converting lakh or crore to full rupees.
+    For a seller with a clear asking price call seller_intake immediately. One lakh is 100000 INR.
+    Multiply the lakh count by 100000 or crore count by 10000000. Check the zeros before calling.
     Ask for clarification if an amount or period is uncertain. Never use a rent budget as a sale price.
     For any visit request call check_visit before answering. Do not book.
     On explicit human or callback requests call staff_request immediately with handover or callback.
@@ -140,6 +143,7 @@ class Ananya(Agent):
         self.pace = V.pace
         self.interruptions = 0
         self.closing = False
+        self.budget_reply: str | None = None
         self.goodbye = False
         self.overlap = False
         self.started = time.monotonic()
@@ -155,12 +159,17 @@ class Ananya(Agent):
                 and event.alternatives
             ):
                 text = event.alternatives[0].text
-                if (self.overlap or self.session.agent_state == "speaking") and clean(text) in ACK:
+                if (self.overlap or self.session.agent_state == "speaking") and (
+                    clean(text) in ACK or listening_cue(text)
+                ):
                     continue
                 self.session.update_options(endpointing_opts={"min_delay": endpoint(text)})
             yield event
 
     async def llm_node(self, chat_ctx, tools, model_settings):
+        if self.budget_reply:
+            yield self.budget_reply
+            return
         if self.goodbye:
             yield "ಆಯ್ತು, ಧನ್ಯವಾದಗಳು."
             return
@@ -187,6 +196,7 @@ class Ananya(Agent):
         self.started = asyncio.get_running_loop().time()
         self.sent = set()
         self.goodbye = target == "kn" and kannada_goodbye(text)
+        self.budget_reply = budget_pause(text, turn_ctx.items) if target == "kn" else None
         self.closing = self.goodbye
         pace, cue, self.wait = delivery(text)
         if self.interruptions >= 2:
@@ -207,12 +217,11 @@ class Ananya(Agent):
         if target == "kn":
             instructions += "\n" + PROFILE.kannada_style
             instructions += (
-                "\nAfter a tool, explain the outcome in one short line. Never translate tool labels literally."
-                " Seller example: ಬೆಲೆ ನೋಟ್ ಮಾಡಿದ್ದೀನಿ. ಇನ್ನೂ ಜಾಹೀರಾತು ಹಾಕಿಲ್ಲ."
-                " For staff requests stop intake. After staff_request explain only the relevant limitation:"
-                " ಇದು ಟೆಸ್ಟ್ ಕಾಲ್. ಇಲ್ಲಿಂದ ಆಫೀಸಿಗೆ ಕನೆಕ್ಟ್ ಮಾಡೋಕಾಗಲ್ಲ."
-                " For callback: ಇದು ಟೆಸ್ಟ್ ಕಾಲ್. ನಮ್ಮ ಟೀಮ್‌ಗೆ ಮೆಸೇಜ್ ಹೋಗಿಲ್ಲ, ಕಾಲ್ ಬರಲ್ಲ."
-                " No further question. Answer honestly if asked whether you're AI."
+                "\nKeep under 30 words. Ask at most one question. Never guess gender."
+                " Don't summarize the enquiry before asking. If just the rent ceiling is missing,"
+                " say only ತಿಂಗಳಿಗೆ ಎಷ್ಟರೊಳಗೆ ನೋಡೋಣ? If unclear, confirm only what is uncertain."
+                " At most two budget questions. If undecided accept immediately and stop."
+                " Without a budget never search. No further questions after a refusal or wrong number."
             )
             instructions += "\n" + kannada_turn(text, self.actions.seller_price)
         if self.instructions != instructions:

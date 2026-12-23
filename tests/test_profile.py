@@ -311,3 +311,32 @@ def test_rental_answer_uses_actual_result_and_stops():
     result.output = search("Tilakwadi", 2, 16000)
     answer, _ = b.trial_reply([caller, result])
     assert "ಸಿಗ್ತಿಲ್ಲ" in answer and "17500" not in answer and "?" not in answer
+
+
+@pytest.mark.parametrize("cue", ["ಹ್ಮ್, ಸರಿ.", "ಹೂಂ", "hmm", "ಹಾಂ", "ஹ்ம்ம், சரி."])
+def test_thinking_pause(cue):
+    assert b.endpoint(cue) == b.T.hesitation
+    assert b.delivery(cue)[0] == 1.05
+    assert "acknowledgement" in b.kannada_turn(cue, None)
+
+
+def test_confirmation_and_details_are_not_hesitation():
+    assert b.endpoint("ಹೌದು") == b.T.quick
+    assert not b.listening_cue("ಹ್ಮ್, ಹದಿನೆಂಟು ಸಾವಿರ")
+    assert not b.listening_cue("ಹೌದಾ?")
+
+
+def test_budget_pause_respects_the_last_question():
+    def reply(line):
+        return SimpleNamespace(type="message", role="assistant", text_content=line)
+
+    first = reply("ತಿಂಗಳಿಗೆ ನಿಮ್ಮ ಬಜೆಟ್ ಎಷ್ಟಿರಬಹುದು?")
+    second = reply(b.budget_pause("ಹ್ಮ್, ಸರಿ.", [first]))
+    assert second.text_content == "ತಿಂಗಳಿಗೆ ಅಂದಾಜು ಎಷ್ಟು?"
+    for text in ("ಇನ್ನೂ ಬಜೆಟ್ ಫಿಕ್ಸ್ ಮಾಡಿಲ್ಲ.", "ಗೊತ್ತಿಲ್ಲ", "ಹ್ಮ್"):
+        assert b.budget_pause(text, [first, second]) == "ಪರವಾಗಿಲ್ಲ, ಬಜೆಟ್ ಆಮೇಲೆ ನೋಡೋಣ."
+    assert b.budget_pause("ಸರಿ", [first, reply("ಪಾರ್ಕಿಂಗ್ ಬೇಕಾ?")]) is None
+    assert b.budget_pause("ಹೌದು", [reply("ತಿಂಗಳಿಗೆ 18000 ಅಂದ್ರಾ?")]) is None
+    assert b.budget_pause("ಬಜೆಟ್ ಫಿಕ್ಸ್ ಮಾಡಿಲ್ಲ, ಆಫೀಸಿಗೆ ಕನೆಕ್ಟ್ ಮಾಡಿ", [first]) is None
+    assert b.budget_pause("ತಿಂಗಳಿಗೆ ಹದಿನೆಂಟು ಸಾವಿರ", [first, second]) is None
+    assert b.budget_pause("ಗೊತ್ತಿಲ್ಲ", []) is None

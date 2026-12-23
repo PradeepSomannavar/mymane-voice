@@ -20,6 +20,9 @@ ACK = {
     "ಹೌದು",
     "ಸರಿ",
     "ಹೂಂ",
+    "ಹ್ಮ್",
+    "ಹಾಂ",
+    "ಹ್ಮ್, ಸರಿ",
     "जी",
     "हाँ",
     "हां",
@@ -46,8 +49,19 @@ def clean(text):
     return text.strip(" \n.,?!।…").casefold()
 
 
+def listening_cue(text: str) -> bool:
+    return bool(
+        re.fullmatch(
+            r"(?:ಹ್ಮ್|ಹ್ಮ|ಹೂಂ|ಹಾಂ|ಹಂ|ಹುಂ|hm+|ಹ್ಮ್‌|(?:ஹ்?)?(?:ம்)+|ஹம்)(?:[ ,]+(?:ಸರಿ|சரி|okay|ok))?",
+            clean(text),
+        )
+    )
+
+
 def endpoint(text):
     text = clean(text)
+    if listening_cue(text):
+        return T.hesitation
     if text in ACK | {"no", "ಇಲ್ಲ", "नहीं", "नाही"}:
         return T.quick
     if re.search(r"(?:^|\s)(?:ಅಂದ್ರೆ|ಮತ್ತೆ|ಆದ್ರೆ|ಬಜೆಟ್|ಬಜೆಟ್ಟು|ಸುಮಾರು|ಹಾಗೂ|ಅಥವಾ)$", text):
@@ -62,7 +76,7 @@ def endpoint(text):
 def delivery(text):
     if HOLD.search(text):
         return V.calm, "Acknowledge the pause briefly and wait.", T.hold
-    if THINK.search(clean(text)):
+    if listening_cue(text) or THINK.search(clean(text)):
         return V.calm, "Give the caller time to think.", T.again
     if CALM.search(text):
         return V.calm, "Be patient, acknowledge any mistake and simplify.", 0
@@ -180,6 +194,11 @@ def kannada_turn(text: str, seller_price: int | None) -> str:
     """Ground this turn without changing language selection or calling tools."""
     words = clean(text)
     hints = ["Greeting already played. Skip introductions, area praise and generic offers of help."]
+    if listening_cue(words) or words in ACK:
+        hints.append(
+            "A short acknowledgement is not a missing fact. If you asked an open question, "
+            "rephrase it briefly once. Respect a real yes/no answer to a direct confirmation."
+        )
     if seller_price:
         hints.append(
             f"Recorded asking price INR {seller_price}. A property correction alone is NOT "
@@ -199,6 +218,33 @@ def kannada_turn(text: str, seller_price: int | None) -> str:
             "If requesting a callback use staff_request(callback), explain no callback and stop."
         )
     return " ".join(hints)
+
+
+def budget_pause(text: str, items) -> str | None:
+    """Handle only standalone pauses following a monthly budget question."""
+    words = clean(text)
+    unsure = re.fullmatch(
+        r"(?:(?:ಇನ್ನೂ|ಇನ್ನು|ನನ್ನ|ಬಜೆಟ್|ಬಜೆಟ್ಟು|budget|ಫಿಕ್ಸ್|ಫಿಕ್ಸು|fix|ನಾನು|ಅದು|ಈಗ|ಇನ್ನ)|[ ,])*"
+        r"(?:ಮಾಡಿಲ್ಲ|ಮಾಡಿಲ್ಲಾ|ಆಗಿಲ್ಲ|ಗೊತ್ತಿಲ್ಲ|ಗೊತ್ತಿಲ್ಲಾ|ನಿರ್ಧರಿಸಿಲ್ಲ|ತೀರ್ಮಾನಿಸಿಲ್ಲ|decide ಮಾಡಿಲ್ಲ)",
+        words,
+    )
+    if not unsure and not listening_cue(words) and words not in {"ಸರಿ", "சரி", "ಹೌದು", "okay", "ok"}:
+        return None
+    questions = []
+    for msg in reversed(items):
+        if msg.type != "message" or msg.role != "assistant":
+            continue
+        line = msg.text_content or ""
+        if not re.search(r"ಎಷ್ಟ", line) or not re.search("ತಿಂಗಳ|ಬಜೆಟ್|ರೆಂಟ್|budget", line):
+            break
+        questions.append(line)
+        if len(questions) == 2:
+            break
+    if not questions:
+        return None
+    if unsure or len(questions) == 2:
+        return "ಪರವಾಗಿಲ್ಲ, ಬಜೆಟ್ ಆಮೇಲೆ ನೋಡೋಣ."
+    return "ತಿಂಗಳಿಗೆ ಅಂದಾಜು ಎಷ್ಟು?" if "ತಿಂಗಳ" in questions[0] else "ತಿಂಗಳಿಗೆ ಎಷ್ಟರೊಳಗೆ?"
 
 
 def kannada_goodbye(text: str) -> bool:
@@ -226,7 +272,7 @@ def trial_reply(items) -> tuple[str, bool] | None:
     if result.name == "seller_intake" and result.output.startswith(
         "Trial seller asking price INR "
     ):
-        return "ಆಯ್ತು, ಬೆಲೆ ನೋಟ್ ಮಾಡಿದ್ದೀನಿ. ಇನ್ನೂ ಜಾಹೀರಾತು ಹಾಕಿಲ್ಲ.", False
+        return "ಆಯ್ತು, ಬೆಲೆ ನೋಟ್ ಮಾಡ್ಕೊಂಡಿದ್ದೀನಿ. ಇನ್ನೂ ಲಿಸ್ಟ್ ಆಗಿಲ್ಲ.", False
     if result.name == "rentals":
         words = clean(item.text_content or "")
         extra = ""
@@ -235,12 +281,12 @@ def trial_reply(items) -> tuple[str, bool] | None:
         if re.search("ಡಿಪಾ|ಡೆಪಾ|deposit", words):
             extra += " ಡಿಪಾಸಿಟ್ ಬಗ್ಗೆ ಮಾಹಿತಿ ಇಲ್ಲ."
         if result.output.startswith("No active match"):
-            return "ಆ ಬಜೆಟ್‌ಗೆ ಅಲ್ಲಿ ಸದ್ಯ ಸಿಗ್ತಿಲ್ಲ." + extra, False
+            return "ಅಷ್ಟು ಬಜೆಟ್‌ಗೆ ಅಲ್ಲಿ ಸದ್ಯ ಸಿಗ್ತಿಲ್ಲ." + extra, False
         match = re.fullmatch(
             r"\w+, Tilakwadi, (\d+) BHK, monthly rent INR (\d+)\. No visit slots\.", result.output
         )
         if match:
-            return f"ಟಿಳಕವಾಡಿಯಲ್ಲಿ ಒಂದು {match[1]} BHK ಇದೆ, ತಿಂಗಳಿಗೆ ₹{match[2]}." + extra, False
+            return f"ಟಿಳಕವಾಡಿ ಸೈಡ್ {match[1]} BHK ಇದೆ. ತಿಂಗಳಿಗೆ ₹{match[2]}." + extra, False
     if result.name != "staff_request":
         return None
     if "simulated callback request" in results[0].output:

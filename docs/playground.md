@@ -77,3 +77,7 @@ Use [MyMane listings](https://mymane.in/search-results/) and [local rental discu
 - Listen for repeated greetings, unnecessary questions after thanks and digits read incorrectly. Check that an explicit English switch still gives a fully English reply.
 
 In Kannada, pause for unfinished phrases such as ನನ್ನ ಬಜೆಟ್… and give a short answer after a search. Check that a successful match does not trigger an unsolicited area or visit question. Let slow requests run for three seconds before the first processing cue.
+
+### Kannada conversation check
+
+Keep Chaitra at 1.05× and listen for the difference between a pause and a confirmation. Ask for a Tilakwadi 2 BHK rental without giving a price. After the budget question, say “ಹ್ಮ್, ಸರಿ” and then “ಇನ್ನೂ ಬಜೆಟ್ ಫಿಕ್ಸ್ ಮಾಡಿಲ್ಲ”. Expect one shorter question, then a pause with no search. Supply ₹18,000 and check that the first search returns the ₹17,500 trial match. Finish with thanks. Test an explicit language switch separately. The short-turn wording is guidance and does not truncate speech.
