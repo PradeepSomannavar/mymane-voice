@@ -320,3 +320,78 @@ class StaffTask(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
     )
+
+
+class CallRecord(Base):
+    __tablename__ = "call_records"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    room_name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False, index=True)
+    direction: Mapped[str] = mapped_column(String(16), nullable=False, default="inbound")
+    primary_language: Mapped[str] = mapped_column(String(8), nullable=False, default="kn")
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, index=True
+    )
+    ended_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    duration_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    turns_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    english_summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    matched_property_ids_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    transfer_outcome: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="none", index=True
+    )
+    usage_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    estimated_cost_inr: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    customer_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("customer_profiles.id", ondelete="SET NULL"), nullable=True
+    )
+    lead_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("property_leads.id", ondelete="SET NULL"), nullable=True
+    )
+    task_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("staff_tasks.id", ondelete="SET NULL"), nullable=True
+    )
+    handled_by_employee_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("employees.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, index=True
+    )
+
+    recording: Mapped[RecordingAsset | None] = relationship(
+        back_populates="call", uselist=False, cascade="all, delete-orphan"
+    )
+
+
+class RecordingAsset(Base):
+    __tablename__ = "recording_assets"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    call_id: Mapped[str] = mapped_column(
+        String(32),
+        ForeignKey("call_records.id", ondelete="CASCADE"),
+        unique=True,
+        nullable=False,
+        index=True,
+    )
+    storage_key: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    content_type: Mapped[str] = mapped_column(String(64), nullable=False, default="audio/ogg")
+    duration_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    capture_status: Mapped[str] = mapped_column(String(24), nullable=False, default="captured")
+    consent_status: Mapped[str] = mapped_column(String(24), nullable=False, default="recorded")
+    ingestion_status: Mapped[str] = mapped_column(String(24), nullable=False, default="verified")
+    retention_days: Mapped[int] = mapped_column(Integer, nullable=False, default=90)
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+    call: Mapped[CallRecord] = relationship(back_populates="recording")
