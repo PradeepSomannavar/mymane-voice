@@ -6,7 +6,17 @@ from datetime import UTC, datetime
 from typing import Literal
 from uuid import uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, Text, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 RoleName = Literal["owner", "manager", "sales", "qa"]
@@ -157,4 +167,55 @@ class AuditEvent(Base):
     detail: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow, index=True
+    )
+
+
+class Property(Base):
+    __tablename__ = "properties"
+    __table_args__ = (
+        Index("ix_properties_lookup", "status", "transaction", "locality_normalized"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    reference: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    transaction: Mapped[str] = mapped_column(String(16), nullable=False)
+    property_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    locality: Mapped[str] = mapped_column(String(120), nullable=False)
+    locality_normalized: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
+    bedrooms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    price_inr: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="active")
+    area_sqft: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    dimensions: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    parking: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    lift: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    deposit_inr: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    updated_by_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("employees.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+
+class KnowledgeDocument(Base):
+    __tablename__ = "knowledge_documents"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    title: Mapped[str] = mapped_column(String(200), unique=True, nullable=False, index=True)
+    category: Mapped[str] = mapped_column(String(32), nullable=False, default="faq")
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    updated_by_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("employees.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
     )
