@@ -67,8 +67,8 @@ def make_stt():
     if config.stt_provider() == "elevenlabs":
         return elevenlabs.STT(
             api_key=config.elevenlabs_api_key(),
+            model="scribe_v2_realtime",
             include_language_detection=True,
-            use_realtime=True,
         )
     return sarvam.STT(language="unknown")
 
@@ -99,6 +99,13 @@ def make_tts(
             model=model_id,
             api_key=config.elevenlabs_api_key(),
             language=fallback_lang,
+            streaming_latency=3,
+            voice_settings=elevenlabs.VoiceSettings(
+                stability=0.5,
+                similarity_boost=0.75,
+                speed=1.02,
+                use_speaker_boost=True,
+            ),
         )
     return sarvam.TTS(
         model=voice_model,
@@ -171,8 +178,9 @@ BASE_CORE = """You are Dhvani (ಧ್ವನಿ), a female member of the MyMane t
       When criteria are ready, call rentals (for rent), search_purchase (for buy), or search_lease (for lease) and quote active matching listings briefly. Never quote withdrawn listings.
       Then ask at most two quick closing questions: how soon they need it (now / within 3 months / later), and whether we can send matching properties on WhatsApp to this number (Yes/No), plus their name if not yet shared.
       Save the details with qualify_seeker (or buyer_intake) and close warmly: "Thank you, [name]. Our team will give you a call shortly."
-    - FLOW 2 (Owners listing a property to sell, rent out, or lease out): Ask strictly THREE questions only (skipping any already given): 1) property type, 2) location, 3) expected selling price or monthly rent.
-      Save immediately via seller_intake (sale) or lessor_intake (rent/lease out). Close warmly: "Thank you. Our team will call you to take this forward."
+    - FLOW 2 (Owners listing a property to sell, rent out, or lease out): Collect ALL THREE details before saving or closing (ask strictly one missing question at a time, skipping any already given): 1) property type, 2) location/area, 3) expected selling price or monthly rent.
+      NEVER call seller_intake or lessor_intake and NEVER close the call while location or expected price/rent is still unknown (unless the owner explicitly says they are unsure of the price).
+      Once all three are collected, save via seller_intake (sale) or lessor_intake (rent/lease out) and close warmly: "Thank you. Our team will call you to take this forward."
       Do not ask anything else, and never quote fees or explain the listing process.
     - FLOW 3 (Information requests, e.g. B khata to A khata, PTCL Act, 7 documents, RDGIS maps, videos, or complaints / existing deals / home loans):
       First call search_knowledge. Give ONLY an approved standard answer from the knowledge base; never improvise legal, khata, or process advice.

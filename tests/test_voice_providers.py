@@ -57,6 +57,13 @@ def test_make_tts_and_stt_switch_between_sarvam_and_elevenlabs(monkeypatch):
         model="eleven_v3",
         api_key="el-test-key",
         language="kn",
+        streaming_latency=3,
+        voice_settings=elevenlabs.VoiceSettings(
+            stability=0.5,
+            similarity_boost=0.75,
+            speed=1.02,
+            use_speaker_boost=True,
+        ),
     )
 
     # DB override with explicit eleven_v3 model + Sarvam speaker falls back to ElevenLabs voice ID
@@ -71,6 +78,13 @@ def test_make_tts_and_stt_switch_between_sarvam_and_elevenlabs(monkeypatch):
         model="eleven_v3",
         api_key="el-test-key",
         language="kn",
+        streaming_latency=3,
+        voice_settings=elevenlabs.VoiceSettings(
+            stability=0.5,
+            similarity_boost=0.75,
+            speed=1.02,
+            use_speaker_boost=True,
+        ),
     )
 
     # DB override with Sarvam model uses Sarvam TTS

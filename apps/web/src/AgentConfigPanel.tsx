@@ -294,7 +294,7 @@ export function AgentConfigPanel({
                           next.startsWith("eleven_") &&
                           voiceSpeaker.includes("_")
                         ) {
-                          setVoiceSpeaker("hpp4J3VqNfWAUOO0d1Us");
+                          setVoiceSpeaker("90ipbRoKi4CpHXvKVtl0");
                         } else if (
                           next.startsWith("bulbul:") &&
                           !voiceSpeaker.includes("_")

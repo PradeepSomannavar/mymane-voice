@@ -271,6 +271,8 @@ class TrialActions:
         raw_expression: str = "",
     ) -> str:
         """Capture an owner offering a shop, office, flat, or house for lease or rent in this trial."""
+        if not locality.strip():
+            return "Location is still missing. Ask the owner which area the property is in before saving or closing."
         if expected_monthly_inr is not None and expected_monthly_inr <= 0:
             return "Invalid expected rent or lease amount. Ask for clarification."
         self._switch_intent("lease_offer")

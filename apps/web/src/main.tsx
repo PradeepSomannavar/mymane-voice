@@ -2,14 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   AudioLines,
+  Building2,
   Check,
   ChevronDown,
   Clock3,
   Copy,
-  FileText,
   Headphones,
   History,
   IndianRupee,
+  LayoutGrid,
   MessageSquareText,
   Mic,
   MicOff,
@@ -47,13 +48,25 @@ import { AgentConfigPanel } from "./AgentConfigPanel";
 import { CallHistoryPanel } from "./CallHistoryPanel";
 import { DashboardPanel } from "./DashboardPanel";
 import { Orb } from "./Orb";
+import { OwnerDashboard } from "./OwnerDashboard";
 import { PropertiesPanel } from "./PropertiesPanel";
 import type { createCall } from "./room";
 import "@fontsource-variable/geist";
 import "./style.css";
 
 const themes: ThemePreference[] = ["Light", "Dark", "System"];
-type ActiveView = "playground" | "calls" | "properties" | "config" | "account";
+type ActiveView =
+  | "dashboard"
+  | "playground"
+  | "calls"
+  | "properties"
+  | "config"
+  | "account";
+
+type ExtendedStatus = Status & {
+  ttsProvider?: string;
+  sttProvider?: string;
+};
 
 type HistoryEntry = {
   title: string;
@@ -83,9 +96,10 @@ function App() {
     resolveEmployeeTheme(null, localStorage.getItem("trial-theme")),
   );
   const [authSession, setAuthSession] = useState<AuthSession | null>(null);
-  const [activeView, setActiveView] = useState<ActiveView>("playground");
+  const [activeView, setActiveView] = useState<ActiveView>("dashboard");
+  const [selectedCallId, setSelectedCallId] = useState<string>("");
   const [live, setLive] = useState(false);
-  const [status, setStatus] = useState<Status>();
+  const [status, setStatus] = useState<ExtendedStatus>();
   const [panel, setPanel] = useState("");
   const [idx, select] = useState(0);
   const [running, run] = useState(false);
@@ -339,132 +353,151 @@ function App() {
       : "—"
     : "₹0.00";
 
-  const navItems: Array<[ActiveView, string, typeof AudioLines]> = [
+  const navItems: Array<[ActiveView, string, typeof LayoutGrid]> = [
+    ["dashboard", "Dashboard", LayoutGrid],
     ["playground", "Voice", AudioLines],
     ["calls", "Calls", History],
-    ["properties", "Properties", FileText],
+    ["properties", "Properties", Building2],
     ["config", "AI & Leads", SlidersHorizontal],
-    ["account", authSession ? "Team" : "Sign in", Users],
+    ["account", authSession ? "Account" : "Sign in", Users],
   ];
 
   return (
     <div className="app-shell">
-      <header className="topbar">
-        <div className="topbar-inner">
-          <button
-            type="button"
-            className="brand-mark"
-            onClick={() => setActiveView("playground")}
-          >
-            <svg viewBox="0 0 36 36" aria-hidden>
-              <rect width="36" height="36" rx="9" fill="#4f46e5" />
-              <path
-                d="M7 25V15l6-5 5 5 5-5 6 5v10M13 25v-8l5 5 5-5v8"
-                fill="none"
-                stroke="white"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span>MyMane</span>
-          </button>
+      <aside className="rail">
+        <button
+          type="button"
+          className="rail-brand"
+          onClick={() => setActiveView("dashboard")}
+        >
+          <span className="rail-logo">M</span>
+          <strong>MyMane</strong>
+          <small>v0.2</small>
+        </button>
 
-          <nav className="topnav" aria-label="Workspace navigation">
-            {navItems.map(([id, label, Icon]) => (
-              <button
-                key={id}
-                type="button"
-                className={`topnav-btn ${activeView === id ? "active" : ""}`}
-                onClick={() => {
-                  setActiveView(id);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
-              >
-                <Icon />
-                {label}
-              </button>
-            ))}
-          </nav>
-
-          <div className="grow" />
-
-          <div className="topbar-actions">
+        <nav className="rail-nav" aria-label="Workspace navigation">
+          {navItems.map(([id, label, Icon]) => (
             <button
+              key={id}
               type="button"
-              className="status-pill"
+              className={`rail-btn ${activeView === id ? "active" : ""}`}
               onClick={() => {
-                refresh();
-                setPanel("Connections");
+                setActiveView(id);
+                window.scrollTo({ top: 0, behavior: "smooth" });
               }}
             >
-              <i className={`dot ${status ? "online" : ""}`} />
-              {status ? "Local server" : "Offline preview"}
+              <Icon />
+              <span>{label}</span>
             </button>
+          ))}
+        </nav>
 
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Theme"
-              onClick={() => setPanel("Appearance")}
-            >
-              {theme === "Light" ? (
-                <Sun />
-              ) : theme === "Dark" ? (
-                <Moon />
-              ) : (
-                <Monitor />
-              )}
-            </button>
-          </div>
+        <div className="rail-footer">
+          <button
+            type="button"
+            className="rail-btn"
+            aria-label="Theme"
+            onClick={() => setPanel("Appearance")}
+          >
+            {theme === "Light" ? (
+              <Sun />
+            ) : theme === "Dark" ? (
+              <Moon />
+            ) : (
+              <Monitor />
+            )}
+            <span>{theme}</span>
+          </button>
+          <button
+            type="button"
+            className="rail-btn"
+            onClick={() => {
+              refresh();
+              setPanel("Connections");
+            }}
+          >
+            <i className={`dot ${status ? "online" : ""}`} />
+            <span>{status ? "Local server" : "Offline"}</span>
+          </button>
         </div>
-      </header>
+      </aside>
 
       <main className="canvas">
-        {activeView === "calls" && (
-          <CallHistoryPanel
+        {activeView === "dashboard" && (
+          <OwnerDashboard
             session={authSession}
-            localSessions={history}
+            status={status}
+            onRefreshStatus={refresh}
+            onOpenVoice={(isLive) => {
+              setLive(isLive);
+              setActiveView("playground");
+            }}
+            onOpenCall={(callId) => {
+              setSelectedCallId(callId);
+              setActiveView("calls");
+            }}
+            onOpenConfig={() => setActiveView("config")}
             onOpenSignIn={() => setActiveView("account")}
+            onOpenConnections={() => setPanel("Connections")}
           />
+        )}
+
+        {activeView === "calls" && (
+          <div className="canvas-wide">
+            <CallHistoryPanel
+              session={authSession}
+              localSessions={history}
+              initialCallId={selectedCallId}
+              onOpenSignIn={() => setActiveView("account")}
+            />
+          </div>
         )}
 
         {activeView === "properties" && (
-          <PropertiesPanel
-            session={authSession}
-            onOpenSignIn={() => setActiveView("account")}
-          />
+          <div className="canvas-wide">
+            <PropertiesPanel
+              session={authSession}
+              onOpenSignIn={() => setActiveView("account")}
+            />
+          </div>
         )}
 
         {activeView === "config" && (
-          <AgentConfigPanel
-            session={authSession}
-            onOpenSignIn={() => setActiveView("account")}
-          />
+          <div className="canvas-wide">
+            <AgentConfigPanel
+              session={authSession}
+              onOpenSignIn={() => setActiveView("account")}
+            />
+          </div>
         )}
 
         {activeView === "account" && (
-          <DashboardPanel
-            session={authSession}
-            onSignedIn={(next) => {
-              setAuthSession(next);
-              setTheme(resolveEmployeeTheme(next.employee, "Light"));
-            }}
-            onSignedOut={() => {
-              setAuthSession(null);
-              setTheme(
-                resolveEmployeeTheme(null, localStorage.getItem("trial-theme")),
-              );
-            }}
-          />
+          <div className="canvas-wide">
+            <DashboardPanel
+              session={authSession}
+              onSignedIn={(next) => {
+                setAuthSession(next);
+                setTheme(resolveEmployeeTheme(next.employee, "Light"));
+              }}
+              onSignedOut={() => {
+                setAuthSession(null);
+                setTheme(
+                  resolveEmployeeTheme(
+                    null,
+                    localStorage.getItem("trial-theme"),
+                  ),
+                );
+              }}
+            />
+          </div>
         )}
 
         {activeView === "playground" && (
-          <div className="page">
+          <div className="canvas-wide page">
             <div className="page-head">
               <div>
                 <h1>Voice playground</h1>
-                <p>Talk with Dhvani or play a sample conversation.</p>
+                <p>Talk with Dhvani live or play a scripted sample call.</p>
               </div>
               <div className="seg">
                 {["Sample call", "Live mic"].map((text, i) => (
@@ -619,7 +652,7 @@ function App() {
                       <button
                         type="button"
                         className="btn btn-secondary"
-                        style={{ height: 30, fontSize: 12.5, padding: "0 10px" }}
+                        style={{ height: 30, fontSize: 12.5, padding: "0 11px" }}
                         disabled={running}
                         onClick={() => setPanel("Scenarios")}
                       >

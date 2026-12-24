@@ -95,6 +95,7 @@ export type LocalSessionItem = {
 type Props = {
   session: AuthSession | null;
   localSessions?: LocalSessionItem[];
+  initialCallId?: string;
   onOpenSignIn?: () => void;
 };
 
@@ -131,10 +132,11 @@ function outcomeLabel(outcome: string): string {
 export function CallHistoryPanel({
   session,
   localSessions = [],
+  initialCallId = "",
   onOpenSignIn,
 }: Props) {
   const [calls, setCalls] = useState<CallSummary[]>([]);
-  const [selectedId, setSelectedId] = useState<string>("");
+  const [selectedId, setSelectedId] = useState<string>(initialCallId);
   const [selected, setSelected] = useState<CallDetail | null>(null);
   const [detailTab, setDetailTab] = useState<"transcript" | "summary">(
     "transcript",
@@ -206,6 +208,12 @@ export function CallHistoryPanel({
       setBusy(false);
     }
   }, [session, outcomeFilter, selectedId, openCall]);
+
+  useEffect(() => {
+    if (session && initialCallId && initialCallId !== selectedId) {
+      void openCall(initialCallId);
+    }
+  }, [session, initialCallId]);
 
   useEffect(() => {
     if (session) {

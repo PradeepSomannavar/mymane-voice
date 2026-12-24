@@ -212,7 +212,7 @@ def test_silence_and_cancellation(monkeypatch):
         sleep = AsyncMock()
         monkeypatch.setattr(b.asyncio, "sleep", sleep)
         await idle.run()
-        assert [c.args[0] for c in sleep.await_args_list] == [60, 6, 13]
+        assert [c.args[0] for c in sleep.await_args_list] == [60, 8, 12]
         assert [c.args[0] for c in session.say.call_args_list] == [
             PROFILE.check.kn,
             PROFILE.again.kn,
@@ -254,6 +254,11 @@ def test_kn_bhk_and_room_distinction():
     assert spoken("3 ಬಿಎಚ್‌ಕೆ", "kn") == "ತ್ರೀ ಬಿಎಚ್‌ಕೆ"
     assert spoken("ಎಷ್ಟು BHK ಬೇಕು?", "kn") == "ಎಷ್ಟ್ ಬಿಎಚ್‌ಕೆ ಬೇಕು?"
     assert spoken("16,000 ಮತ್ತೆ 16,500", "kn") == "ಹದಿನಾರು ಸಾವಿರ ಮತ್ತೆ ಹದಿನಾರು ಸಾವಿರ ಐನೂರು"
+    assert (
+        spoken("₹16,000–₹16,500", "kn")
+        == "ಹದಿನಾರು ಸಾವಿರ ರಿಂದ ಹದಿನಾರು ಸಾವಿರ ಐನೂರು ರೂಪಾಯಿ"
+    )
+    assert spoken("2 BHK ಫ್ಲಾಟ್‌ಗಳು ಸಿಗುತ್ತಿವೆ", "kn") == "ಟೂ ಬಿಎಚ್‌ಕೆ ಫ್ಲಾಟ್ ಇದೆ"
     assert spoken("ಎರಡು ಕೋಣೆಗಳು", "kn") == "ಎರಡು ಕೋಣೆಗಳು"
     assert spoken("₹2,000", "kn") == "ಎರಡು ಸಾವಿರ ರೂಪಾಯಿ"
     assert spoken("2 BHK", "en") == "two BHK"
