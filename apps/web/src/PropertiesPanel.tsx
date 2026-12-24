@@ -331,7 +331,9 @@ export function PropertiesPanel({
                         <b>{item.reference}</b>
                       </td>
                       <td>
-                        <span className="badge brand">{item.transaction}</span>{" "}
+                        <span className="ws-badge ws-badge-accent">
+                          {item.transaction}
+                        </span>{" "}
                         {item.bedrooms ? `${item.bedrooms} BHK ` : ""}
                         {item.propertyType}
                       </td>
@@ -341,8 +343,8 @@ export function PropertiesPanel({
                         <span
                           className={
                             item.status === "active"
-                              ? "badge good"
-                              : "badge warn"
+                              ? "ws-badge ws-badge-good"
+                              : "ws-badge ws-badge-warn"
                           }
                         >
                           {item.status}
@@ -387,7 +389,7 @@ export function PropertiesPanel({
                 <h3>Add policy or FAQ</h3>
               </div>
               <form className="card-body" onSubmit={handleAddKnowledge}>
-                <div className="field">
+                <div className="ws-field">
                   <label>Document title</label>
                   <input
                     className="ws-input"
@@ -398,7 +400,7 @@ export function PropertiesPanel({
                     onChange={(e) => setDocTitle(e.target.value)}
                   />
                 </div>
-                <div className="field">
+                <div className="ws-field">
                   <label>Category</label>
                   <select
                     className="ws-select"
@@ -414,7 +416,7 @@ export function PropertiesPanel({
                     <option value="brochure">brochure</option>
                   </select>
                 </div>
-                <div className="field">
+                <div className="ws-field">
                   <label>Content</label>
                   <textarea
                     className="ws-textarea"
@@ -443,7 +445,9 @@ export function PropertiesPanel({
                 <div key={doc.id} className="analysis-section">
                   <div className="inbox-top">
                     <b>{doc.title}</b>
-                    <span className="badge brand">{doc.category}</span>
+                    <span className="ws-badge ws-badge-accent">
+                      {doc.category}
+                    </span>
                   </div>
                   <p>{doc.content}</p>
                 </div>

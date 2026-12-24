@@ -391,8 +391,9 @@ h2 {
 }
 .secondary {
   color: var(--ink);
+  background: var(--paper);
   border: 1px solid var(--edge);
-  padding: 0 13px;
+  padding: 0 14px;
 }
 .bar {
   border-bottom: 1px solid var(--edge);
@@ -577,16 +578,25 @@ h4 {
 .ws-select,
 .ws-textarea {
   width: 100%;
+  box-sizing: border-box;
   background: var(--paper);
   color: var(--ink);
   border: 1px solid var(--edge);
   border-radius: 6px;
   padding: 9px 12px;
   font: inherit;
-  font-size: 13px;
+  font-size: 13.5px;
+  line-height: 1.4;
   transition:
     border-color 0.15s,
     box-shadow 0.15s;
+}
+.ws-input:-webkit-autofill,
+.ws-input:-webkit-autofill:hover,
+.ws-input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--soft) inset;
+  -webkit-text-fill-color: var(--ink);
+  caret-color: var(--ink);
 }
 .ws-textarea {
   resize: vertical;
@@ -705,14 +715,17 @@ h4 {
   align-items: start;
 }
 
-.field {
-  display: grid;
+.ws-field {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
+  width: 100%;
 }
-.field label {
+.ws-field label {
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
+  display: block;
 }
 .form-row {
   display: grid;
@@ -736,31 +749,37 @@ h4 {
   font-weight: 500;
 }
 
-.badge {
+.ws-badge {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 8px;
+  height: auto;
+  padding: 3px 9px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
+  line-height: 1.3;
   letter-spacing: 0.2px;
   white-space: nowrap;
   border: 1px solid var(--edge);
   background: var(--soft);
   color: var(--muted);
 }
-.badge.good {
+.ws-badge svg {
+  width: 12px;
+  height: 12px;
+}
+.ws-badge-good {
   background: color-mix(in srgb, var(--good) 12%, var(--paper));
   border-color: color-mix(in srgb, var(--good) 30%, var(--edge));
   color: var(--good);
 }
-.badge.brand {
+.ws-badge-accent {
   background: var(--tint);
   border-color: color-mix(in srgb, var(--indigo) 28%, var(--edge));
   color: var(--indigo);
 }
-.badge.warn {
+.ws-badge-warn {
   background: color-mix(in srgb, #d97706 12%, var(--paper));
   border-color: color-mix(in srgb, #d97706 30%, var(--edge));
   color: light-dark(#b45309, #fbbf24);
@@ -825,11 +844,15 @@ h4 {
 .inbox-list {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   max-height: 620px;
 }
 .inbox-item {
   width: 100%;
+  min-width: 0;
+  overflow: hidden;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   padding: 14px 16px;
   text-align: left;
@@ -852,8 +875,11 @@ h4 {
   justify-content: space-between;
   gap: 8px;
   width: 100%;
+  min-width: 0;
 }
 .inbox-title {
+  flex: 1;
+  min-width: 0;
   font-size: 13px;
   font-weight: 600;
   color: var(--ink);

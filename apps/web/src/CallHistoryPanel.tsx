@@ -106,11 +106,11 @@ function fmtDuration(sec: number): string {
 }
 
 function outcomeBadgeClass(outcome: string): string {
-  if (outcome === "transferred") return "badge good";
+  if (outcome === "transferred") return "ws-badge ws-badge-good";
   if (outcome === "callback_scheduled" || outcome === "busy_fallback") {
-    return "badge warn";
+    return "ws-badge ws-badge-warn";
   }
-  return "badge";
+  return "ws-badge";
 }
 
 function outcomeLabel(outcome: string): string {
@@ -320,7 +320,9 @@ export function CallHistoryPanel({
                 >
                   <div className="inbox-top">
                     <span className="inbox-title">{entry.title}</span>
-                    <span className="badge">{fmtDuration(entry.duration)}</span>
+                    <span className="ws-badge">
+                      {fmtDuration(entry.duration)}
+                    </span>
                   </div>
                   <div className="inbox-meta">
                     <span>{entry.when}</span>
@@ -351,7 +353,7 @@ export function CallHistoryPanel({
                       {activeLocal.when} · {fmtDuration(activeLocal.duration)}
                     </small>
                   </div>
-                  <span className="badge">Local tab only</span>
+                  <span className="ws-badge">Local tab only</span>
                 </div>
                 <div className="chat-pane">
                   {activeLocal.lines.map((line, i) => (
@@ -487,7 +489,7 @@ export function CallHistoryPanel({
                   {c.englishSummary || "No English summary recorded."}
                 </span>
                 <div className="inbox-meta">
-                  <span className="badge brand">
+                  <span className="ws-badge ws-badge-accent">
                     {c.primaryLanguage.toUpperCase()}
                   </span>
                   <span>{fmtDuration(c.durationSeconds)}</span>
@@ -522,17 +524,17 @@ export function CallHistoryPanel({
                   </small>
                 </div>
                 <div className="page-actions">
-                  <span className="badge brand">
+                  <span className="ws-badge ws-badge-accent">
                     {selected.primaryLanguage.toUpperCase()}
                   </span>
                   <span className={outcomeBadgeClass(selected.transferOutcome)}>
                     {outcomeLabel(selected.transferOutcome)}
                   </span>
-                  <span className="badge">
+                  <span className="ws-badge">
                     <Clock3 />
                     {fmtDuration(selected.durationSeconds)}
                   </span>
-                  <span className="badge">
+                  <span className="ws-badge">
                     <IndianRupee />
                     {selected.estimatedCostInr.toFixed(2)}
                   </span>
@@ -554,7 +556,7 @@ export function CallHistoryPanel({
                               ? "Staff"
                               : "Dhvani"}
                         </b>
-                        <span className="badge">
+                        <span className="ws-badge">
                           {turn.language.toUpperCase()}
                         </span>
                         <span>{fmtDuration(turn.timestamp_sec)}</span>
@@ -582,7 +584,7 @@ export function CallHistoryPanel({
                     {selected.matchedPropertyIds.length ? (
                       <div className="form-actions">
                         {selected.matchedPropertyIds.map((ref) => (
-                          <span key={ref} className="badge brand">
+                          <span key={ref} className="ws-badge ws-badge-accent">
                             {ref}
                           </span>
                         ))}
@@ -617,8 +619,10 @@ export function CallHistoryPanel({
                     <div className="analysis-section">
                       <h4>Follow-up task</h4>
                       <div className="form-actions">
-                        <span className="badge warn">{selected.task.kind}</span>
-                        <span className="badge">{selected.task.status}</span>
+                        <span className="ws-badge ws-badge-warn">
+                          {selected.task.kind}
+                        </span>
+                        <span className="ws-badge">{selected.task.status}</span>
                       </div>
                       <p>{selected.task.summary}</p>
                     </div>

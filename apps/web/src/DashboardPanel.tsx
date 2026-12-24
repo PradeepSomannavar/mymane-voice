@@ -174,7 +174,7 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
           <div className="card">
             <div className="card-head">
               <h3>Employee access</h3>
-              <span className="badge brand">Invitation only</span>
+              <span className="ws-badge ws-badge-accent">Invitation only</span>
             </div>
             <div className="card-body">
               <div className="seg" style={{ width: "100%" }}>
@@ -206,7 +206,7 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
 
               {tab === "signin" && (
                 <form onSubmit={handleSignIn} className="page">
-                  <div className="field">
+                  <div className="ws-field">
                     <label>Work email</label>
                     <input
                       className="ws-input"
@@ -217,7 +217,7 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
                       onChange={(e) => setEmail(e.target.value)}
                     />
                   </div>
-                  <div className="field">
+                  <div className="ws-field">
                     <label>Password</label>
                     <input
                       className="ws-input"
@@ -236,7 +236,7 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
 
               {tab === "activate" && (
                 <form onSubmit={handleActivate} className="page">
-                  <div className="field">
+                  <div className="ws-field">
                     <label>Single-use activation token</label>
                     <input
                       className="ws-input"
@@ -247,7 +247,7 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
                       onChange={(e) => setToken(e.target.value)}
                     />
                   </div>
-                  <div className="field">
+                  <div className="ws-field">
                     <label>Choose password (min 12 chars)</label>
                     <input
                       className="ws-input"
@@ -268,7 +268,7 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
               {tab === "recover" && (
                 <div className="page">
                   <form onSubmit={handleRequestReset} className="page">
-                    <div className="field">
+                    <div className="ws-field">
                       <label>Work email</label>
                       <input
                         className="ws-input"
@@ -284,7 +284,7 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
                     </button>
                   </form>
                   <form onSubmit={handleConfirmReset} className="page">
-                    <div className="field">
+                    <div className="ws-field">
                       <label>Recovery token</label>
                       <input
                         className="ws-input"
@@ -295,7 +295,7 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
                         onChange={(e) => setToken(e.target.value)}
                       />
                     </div>
-                    <div className="field">
+                    <div className="ws-field">
                       <label>New password (min 12 chars)</label>
                       <input
                         className="ws-input"
@@ -352,7 +352,9 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
       <div className="card">
         <div className="card-head">
           <h3>{session.employee.fullName}</h3>
-          <span className="badge brand">{session.employee.role}</span>
+          <span className="ws-badge ws-badge-accent">
+            {session.employee.role}
+          </span>
         </div>
         <div className="card-body">
           <div className="inbox-meta">
@@ -373,7 +375,7 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
               </h3>
             </div>
             <form className="card-body" onSubmit={handleInvite}>
-              <div className="field">
+              <div className="ws-field">
                 <label>Work email</label>
                 <input
                   className="ws-input"
@@ -384,7 +386,7 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
                   onChange={(e) => setInviteEmail(e.target.value)}
                 />
               </div>
-              <div className="field">
+              <div className="ws-field">
                 <label>Full name</label>
                 <input
                   className="ws-input"
@@ -396,7 +398,7 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
                 />
               </div>
               <div className="form-row">
-                <div className="field">
+                <div className="ws-field">
                   <label>Role</label>
                   <select
                     className="ws-select"
@@ -413,7 +415,7 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
                     )}
                   </select>
                 </div>
-                <div className="field">
+                <div className="ws-field">
                   <label>Department</label>
                   <input
                     className="ws-input"
@@ -460,14 +462,16 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
                         <small style={{ display: "block" }}>{emp.email}</small>
                       </td>
                       <td>
-                        <span className="badge brand">{emp.role}</span>
+                        <span className="ws-badge ws-badge-accent">
+                          {emp.role}
+                        </span>
                       </td>
                       <td>
                         <span
                           className={
                             emp.status === "active"
-                              ? "badge good"
-                              : "badge warn"
+                              ? "ws-badge ws-badge-good"
+                              : "ws-badge ws-badge-warn"
                           }
                         >
                           {emp.status}

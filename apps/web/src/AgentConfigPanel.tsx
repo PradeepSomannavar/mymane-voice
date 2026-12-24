@@ -187,12 +187,12 @@ export function AgentConfigPanel({
             <div className="card">
               <div className="card-head">
                 <h3>Active configuration</h3>
-                <span className="badge brand">
+                <span className="ws-badge ws-badge-accent">
                   v{active.version} · {active.source}
                 </span>
               </div>
               <form className="card-body" onSubmit={handlePublish}>
-                <div className="field">
+                <div className="ws-field">
                   <label>Opening greeting</label>
                   <textarea
                     className="ws-textarea"
@@ -204,7 +204,7 @@ export function AgentConfigPanel({
                   />
                 </div>
                 <div className="form-row">
-                  <div className="field">
+                  <div className="ws-field">
                     <label>Fallback language</label>
                     <select
                       className="ws-select"
@@ -222,7 +222,7 @@ export function AgentConfigPanel({
                       <option value="mr">Marathi (mr)</option>
                     </select>
                   </div>
-                  <div className="field">
+                  <div className="ws-field">
                     <label>Office ambience (0–1)</label>
                     <input
                       className="ws-input"
@@ -237,9 +237,9 @@ export function AgentConfigPanel({
                   </div>
                 </div>
                 <div className="inbox-meta">
-                  <span className="badge">{active.voiceModel}</span>
-                  <span className="badge">{active.voiceSpeaker}</span>
-                  <span className="badge">pace {active.voicePace}</span>
+                  <span className="ws-badge">{active.voiceModel}</span>
+                  <span className="ws-badge">{active.voiceSpeaker}</span>
+                  <span className="ws-badge">pace {active.voicePace}</span>
                 </div>
                 {isAdmin && (
                   <div className="form-actions">
@@ -274,7 +274,11 @@ export function AgentConfigPanel({
                       </td>
                       <td>{rev.greeting.slice(0, 64)}</td>
                       <td>
-                        <span className={rev.active ? "badge good" : "badge"}>
+                        <span
+                          className={
+                            rev.active ? "ws-badge ws-badge-good" : "ws-badge"
+                          }
+                        >
                           {rev.active ? "active" : "archived"}
                         </span>
                       </td>
@@ -330,7 +334,9 @@ export function AgentConfigPanel({
                 {leads.map((lead) => (
                   <tr key={lead.id}>
                     <td>
-                      <span className="badge brand">{lead.intent}</span>
+                      <span className="ws-badge ws-badge-accent">
+                        {lead.intent}
+                      </span>
                     </td>
                     <td>{lead.propertyType}</td>
                     <td>{lead.locality || "Belagavi"}</td>
@@ -340,7 +346,7 @@ export function AgentConfigPanel({
                         : lead.rawExpression || "—"}
                     </td>
                     <td>
-                      <span className="badge">{lead.status}</span>
+                      <span className="ws-badge">{lead.status}</span>
                     </td>
                   </tr>
                 ))}
