@@ -136,6 +136,9 @@ export function CallHistoryPanel({
   const [calls, setCalls] = useState<CallSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string>("");
   const [selected, setSelected] = useState<CallDetail | null>(null);
+  const [detailTab, setDetailTab] = useState<"transcript" | "summary">(
+    "transcript",
+  );
   const [localIdx, setLocalIdx] = useState<number>(0);
   const [outcomeFilter, setOutcomeFilter] = useState("");
   const [query, setQuery] = useState("");
@@ -221,18 +224,6 @@ export function CallHistoryPanel({
     );
   }, [calls, query]);
 
-  const totals = useMemo(() => {
-    const handovers = calls.filter(
-      (c) =>
-        c.transferOutcome === "transferred" ||
-        c.transferOutcome === "callback_scheduled" ||
-        c.transferOutcome === "busy_fallback",
-    ).length;
-    const totalSec = calls.reduce((acc, c) => acc + c.durationSeconds, 0);
-    const totalInr = calls.reduce((acc, c) => acc + c.estimatedCostInr, 0);
-    return { handovers, totalSec, totalInr };
-  }, [calls]);
-
   async function requestPlayback(callId: string) {
     if (!session) return;
     setError("");
@@ -248,7 +239,7 @@ export function CallHistoryPanel({
         throw new Error(data.detail || `Playback blocked (${res.status}).`);
       }
       setPlaybackNote(
-        `Private playback authorized (${data.contentType}, ${data.durationSeconds}s). Grant expires at ${new Date(data.expiresAt).toLocaleTimeString()}.`,
+        `Playback authorized (${data.contentType}, ${data.durationSeconds}s). Expires ${new Date(data.expiresAt).toLocaleTimeString()}.`,
       );
     } catch (err) {
       setError(
@@ -274,7 +265,7 @@ export function CallHistoryPanel({
         throw new Error(data.detail || `Expiry sweep failed (${res.status}).`);
       }
       setMessage(
-        `90-day retention sweep complete: purged ${data.purgedCount} expired recording(s).`,
+        `Retention sweep complete: purged ${data.purgedCount} expired recording(s).`,
       );
       await loadCalls();
     } catch (err) {
@@ -284,7 +275,6 @@ export function CallHistoryPanel({
     }
   }
 
-  // Signed-out fallback: show local tab sessions cleanly with a sign-in CTA for PostgreSQL history.
   if (!session) {
     const activeLocal = localSessions[localIdx] ?? null;
     return (
@@ -292,23 +282,23 @@ export function CallHistoryPanel({
         <div className="page-head">
           <div>
             <h1>Call history</h1>
-            <p>
-              Sign in as an employee to inspect persisted PostgreSQL call
-              records, English summaries, leads, and private recordings.
-            </p>
+            <p>Sign in to view saved calls, summaries, and recordings.</p>
           </div>
           {onOpenSignIn && (
-            <button className="primary" type="button" onClick={onOpenSignIn}>
-              Employee sign in
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={onOpenSignIn}
+            >
+              Sign in
             </button>
           )}
         </div>
 
-        <div className="split-inbox">
-          <div className="inbox-pane">
-            <div className="inbox-head">
-              <b>Local browser sessions ({localSessions.length})</b>
-              <small>Temporary in-tab calls. Sign in for saved history.</small>
+        <div className="inbox-shell">
+          <div className="card inbox-pane">
+            <div className="card-head">
+              <h3>This session ({localSessions.length})</h3>
             </div>
             <div className="inbox-list">
               {localSessions.map((entry, idx) => (
@@ -333,29 +323,26 @@ export function CallHistoryPanel({
               {!localSessions.length && (
                 <div className="empty-state">
                   <MessageSquareText />
-                  <h3>No calls in this tab yet</h3>
-                  <p>
-                    Start a sample or live call in Voice playground, or sign in
-                    to view saved team calls.
-                  </p>
+                  <h3>No calls yet</h3>
+                  <p>Run a call in Voice or sign in for saved history.</p>
                 </div>
               )}
             </div>
           </div>
 
-          <div className="detail-pane">
+          <div className="card detail-pane">
             {activeLocal ? (
               <>
-                <div className="detail-head">
+                <div className="card-head">
                   <div>
                     <h3>{activeLocal.title}</h3>
                     <small>
                       {activeLocal.when} · {fmtDuration(activeLocal.duration)}
                     </small>
                   </div>
-                  <span className="ws-badge">Local tab only</span>
+                  <span className="ws-badge">Local only</span>
                 </div>
-                <div className="chat-pane">
+                <div className="chat-scroll">
                   {activeLocal.lines.map((line, i) => (
                     <div
                       key={i}
@@ -379,11 +366,8 @@ export function CallHistoryPanel({
             ) : (
               <div className="empty-state">
                 <Headphones />
-                <h3>Select a conversation</h3>
-                <p>
-                  Sign in to review persisted calls with English summaries and
-                  private recording playback.
-                </p>
+                <h3>Select a call</h3>
+                <p>Sign in to inspect saved transcripts and summaries.</p>
               </div>
             )}
           </div>
@@ -397,14 +381,11 @@ export function CallHistoryPanel({
       <div className="page-head">
         <div>
           <h1>Call history</h1>
-          <p>
-            Review multilingual call transcripts, English summaries, matched
-            listings, follow-up tasks, and private recordings.
-          </p>
+          <p>{calls.length} saved call(s)</p>
         </div>
         <div className="page-actions">
           <button
-            className="secondary"
+            className="btn btn-secondary"
             type="button"
             disabled={busy}
             onClick={() => void loadCalls()}
@@ -414,13 +395,13 @@ export function CallHistoryPanel({
           </button>
           {isAdmin && (
             <button
-              className="secondary"
+              className="btn btn-secondary"
               type="button"
               disabled={busy}
               onClick={() => void runExpirySweep()}
             >
               <Trash2 />
-              Run 90-day expiry sweep
+              Purge expired
             </button>
           )}
         </div>
@@ -429,32 +410,13 @@ export function CallHistoryPanel({
       {error && <div role="alert">{error}</div>}
       {message && <div className="alert-ok">{message}</div>}
 
-      <div className="kpi-grid">
-        <div className="kpi">
-          <small>Persisted calls</small>
-          <strong>{calls.length}</strong>
-        </div>
-        <div className="kpi">
-          <small>Handovers &amp; callbacks</small>
-          <strong>{totals.handovers}</strong>
-        </div>
-        <div className="kpi">
-          <small>Total talk time</small>
-          <strong>{fmtDuration(totals.totalSec)}</strong>
-        </div>
-        <div className="kpi">
-          <small>Est. AI + room cost</small>
-          <strong>₹{totals.totalInr.toFixed(2)}</strong>
-        </div>
-      </div>
-
-      <div className="split-inbox">
-        <div className="inbox-pane">
-          <div className="inbox-head">
+      <div className="inbox-shell">
+        <div className="card inbox-pane">
+          <div className="inbox-filters">
             <input
               className="ws-input"
               type="search"
-              placeholder="Search room, summary, or listing…"
+              placeholder="Search calls…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -465,9 +427,9 @@ export function CallHistoryPanel({
             >
               <option value="">All outcomes</option>
               <option value="transferred">Transferred</option>
-              <option value="callback_scheduled">Callback scheduled</option>
+              <option value="callback_scheduled">Callback</option>
               <option value="busy_fallback">Busy fallback</option>
-              <option value="none">Completed (no transfer)</option>
+              <option value="none">Completed</option>
             </select>
           </div>
 
@@ -486,7 +448,7 @@ export function CallHistoryPanel({
                   </span>
                 </div>
                 <span className="inbox-preview">
-                  {c.englishSummary || "No English summary recorded."}
+                  {c.englishSummary || "No summary recorded."}
                 </span>
                 <div className="inbox-meta">
                   <span className="ws-badge ws-badge-accent">
@@ -494,55 +456,51 @@ export function CallHistoryPanel({
                   </span>
                   <span>{fmtDuration(c.durationSeconds)}</span>
                   <span>· {c.turnCount} turns</span>
-                  <span>· ₹{c.estimatedCostInr.toFixed(2)}</span>
                 </div>
               </button>
             ))}
             {!filteredCalls.length && (
               <div className="empty-state">
                 <MessageSquareText />
-                <h3>No calls match</h3>
-                <p>
-                  {calls.length
-                    ? "Try clearing your search or outcome filter."
-                    : "Complete a live call in Voice playground to see it here automatically."}
-                </p>
+                <h3>No calls found</h3>
+                <p>Complete a call in Voice to see it listed here.</p>
               </div>
             )}
           </div>
         </div>
 
-        <div className="detail-pane">
+        <div className="card detail-pane">
           {selected ? (
             <>
-              <div className="detail-head">
+              <div className="card-head">
                 <div>
                   <h3>{selected.roomName}</h3>
                   <small>
                     {new Date(selected.startedAt).toLocaleString()} ·{" "}
-                    {selected.direction}
+                    {fmtDuration(selected.durationSeconds)} · ₹
+                    {selected.estimatedCostInr.toFixed(2)}
                   </small>
                 </div>
-                <div className="page-actions">
-                  <span className="ws-badge ws-badge-accent">
-                    {selected.primaryLanguage.toUpperCase()}
-                  </span>
-                  <span className={outcomeBadgeClass(selected.transferOutcome)}>
-                    {outcomeLabel(selected.transferOutcome)}
-                  </span>
-                  <span className="ws-badge">
-                    <Clock3 />
-                    {fmtDuration(selected.durationSeconds)}
-                  </span>
-                  <span className="ws-badge">
-                    <IndianRupee />
-                    {selected.estimatedCostInr.toFixed(2)}
-                  </span>
+                <div className="seg">
+                  <button
+                    type="button"
+                    className={detailTab === "transcript" ? "chosen" : ""}
+                    onClick={() => setDetailTab("transcript")}
+                  >
+                    Transcript
+                  </button>
+                  <button
+                    type="button"
+                    className={detailTab === "summary" ? "chosen" : ""}
+                    onClick={() => setDetailTab("summary")}
+                  >
+                    Summary &amp; Audio
+                  </button>
                 </div>
               </div>
 
-              <div className="detail-grid">
-                <div className="chat-pane">
+              {detailTab === "transcript" ? (
+                <div className="chat-scroll">
                   {selected.turns.map((turn, idx) => (
                     <div
                       key={idx}
@@ -556,9 +514,6 @@ export function CallHistoryPanel({
                               ? "Staff"
                               : "Dhvani"}
                         </b>
-                        <span className="ws-badge">
-                          {turn.language.toUpperCase()}
-                        </span>
                         <span>{fmtDuration(turn.timestamp_sec)}</span>
                       </div>
                       <div className="chat-bubble">{turn.text}</div>
@@ -567,19 +522,38 @@ export function CallHistoryPanel({
                   {!selected.turns.length && (
                     <div className="empty-state">
                       <MessageSquareText />
-                      <h3>No transcript turns stored</h3>
-                      <p>This call record has no captured speaker turns.</p>
+                      <h3>No transcript stored</h3>
                     </div>
                   )}
                 </div>
-
-                <div className="analysis-pane">
-                  <div className="analysis-section">
+              ) : (
+                <div className="summary-grid">
+                  <div className="info-box full">
                     <h4>English summary</h4>
                     <p>{selected.englishSummary || "—"}</p>
                   </div>
 
-                  <div className="analysis-section">
+                  <div className="info-box">
+                    <h4>Call details</h4>
+                    <div className="inbox-meta">
+                      <span className="ws-badge ws-badge-accent">
+                        {selected.primaryLanguage.toUpperCase()}
+                      </span>
+                      <span className={outcomeBadgeClass(selected.transferOutcome)}>
+                        {outcomeLabel(selected.transferOutcome)}
+                      </span>
+                      <span className="ws-badge">
+                        <Clock3 />
+                        {fmtDuration(selected.durationSeconds)}
+                      </span>
+                      <span className="ws-badge">
+                        <IndianRupee />
+                        {selected.estimatedCostInr.toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="info-box">
                     <h4>Matched listings</h4>
                     {selected.matchedPropertyIds.length ? (
                       <div className="form-actions">
@@ -590,19 +564,17 @@ export function CallHistoryPanel({
                         ))}
                       </div>
                     ) : (
-                      <small>No listings matched on this call.</small>
+                      <small>None matched</small>
                     )}
                   </div>
 
                   {selected.lead && (
-                    <div className="analysis-section">
+                    <div className="info-box">
                       <h4>Captured lead</h4>
-                      <p>
-                        <b>
-                          {selected.lead.intent.toUpperCase()} ·{" "}
-                          {selected.lead.propertyType}
-                        </b>
-                      </p>
+                      <b>
+                        {selected.lead.intent.toUpperCase()} ·{" "}
+                        {selected.lead.propertyType}
+                      </b>
                       <small>
                         {selected.lead.locality || "Belagavi"}
                         {selected.lead.bedrooms
@@ -616,7 +588,7 @@ export function CallHistoryPanel({
                   )}
 
                   {selected.task && (
-                    <div className="analysis-section">
+                    <div className="info-box">
                       <h4>Follow-up task</h4>
                       <div className="form-actions">
                         <span className="ws-badge ws-badge-warn">
@@ -628,38 +600,30 @@ export function CallHistoryPanel({
                     </div>
                   )}
 
-                  {selected.handledBy && (
-                    <div className="analysis-section">
-                      <h4>Assigned staff</h4>
-                      <p>
-                        <b>{selected.handledBy.fullName}</b> (
-                        {selected.handledBy.role})
-                      </p>
-                    </div>
-                  )}
-
-                  <div className="analysis-section">
+                  <div className="info-box full">
                     <h4>Private recording</h4>
                     {playbackNote && (
                       <div className="alert-ok">{playbackNote}</div>
                     )}
                     {selected.recording ? (
-                      <>
-                        <p>
-                          {selected.recording.expired
-                            ? "Expired / purged (90-day policy)"
-                            : selected.recording.playable
-                              ? "Verified & encrypted in private storage"
-                              : selected.recording.captureStatus}
-                        </p>
-                        <small>
-                          Expires{" "}
-                          {new Date(
-                            selected.recording.expiresAt,
-                          ).toLocaleDateString()}
-                        </small>
+                      <div className="page-head">
+                        <div>
+                          <p>
+                            {selected.recording.expired
+                              ? "Expired / purged (90-day policy)"
+                              : selected.recording.playable
+                                ? "Encrypted in private storage"
+                                : selected.recording.captureStatus}
+                          </p>
+                          <small>
+                            Expires{" "}
+                            {new Date(
+                              selected.recording.expiresAt,
+                            ).toLocaleDateString()}
+                          </small>
+                        </div>
                         <button
-                          className="secondary"
+                          className="btn btn-secondary"
                           type="button"
                           disabled={busy || selected.recording.expired}
                           onClick={() => void requestPlayback(selected.id)}
@@ -667,22 +631,19 @@ export function CallHistoryPanel({
                           <ShieldCheck />
                           Authorize playback
                         </button>
-                      </>
+                      </div>
                     ) : (
-                      <small>No recording attached to this call.</small>
+                      <small>No recording attached.</small>
                     )}
                   </div>
                 </div>
-              </div>
+              )}
             </>
           ) : (
             <div className="empty-state">
               <Headphones />
-              <h3>Select a call from the left</h3>
-              <p>
-                Click any call to view its full chat transcript, English
-                summary, matched listings, and recording controls.
-              </p>
+              <h3>Select a call</h3>
+              <p>Pick a call on the left to read its transcript or summary.</p>
             </div>
           )}
         </div>

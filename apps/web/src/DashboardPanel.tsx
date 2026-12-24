@@ -23,6 +23,7 @@ type AuthTab = "signin" | "activate" | "recover";
 
 export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
   const [tab, setTab] = useState<AuthTab>("signin");
+  const [viewTab, setViewTab] = useState<"members" | "invite">("members");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [token, setToken] = useState("");
@@ -89,7 +90,7 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
     try {
       await requestPasswordReset(email);
       setMessage(
-        "If an active password-enabled employee matches that email, a recovery link was issued.",
+        "If an active account matches that email, a recovery token was issued.",
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Reset request failed.");
@@ -107,7 +108,7 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
       await confirmPasswordReset(token, password);
       setToken("");
       setPassword("");
-      setMessage("Password updated and active sessions revoked. Sign in now.");
+      setMessage("Password updated. You can sign in now.");
       setTab("signin");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Reset failed.");
@@ -169,43 +170,112 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
 
   if (!session) {
     return (
-      <div className="page">
-        <div className="auth-shell">
-          <div className="card">
-            <div className="card-head">
-              <h3>Employee access</h3>
-              <span className="ws-badge ws-badge-accent">Invitation only</span>
+      <div className="auth-shell">
+        <div className="card">
+          <div className="card-head">
+            <h3>Employee sign in</h3>
+            <span className="ws-badge ws-badge-accent">Invite only</span>
+          </div>
+          <div className="card-body">
+            <div className="seg" style={{ width: "100%" }}>
+              {(
+                [
+                  ["signin", "Sign in"],
+                  ["activate", "Activate"],
+                  ["recover", "Recover"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  style={{ flex: 1 }}
+                  className={tab === id ? "chosen" : ""}
+                  onClick={() => {
+                    setTab(id);
+                    setError("");
+                    setMessage("");
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
-            <div className="card-body">
-              <div className="seg" style={{ width: "100%" }}>
-                {(
-                  [
-                    ["signin", "Sign in"],
-                    ["activate", "Activate invite"],
-                    ["recover", "Recover"],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    style={{ flex: 1 }}
-                    className={tab === id ? "chosen" : ""}
-                    onClick={() => {
-                      setTab(id);
-                      setError("");
-                      setMessage("");
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
 
-              {error && <div role="alert">{error}</div>}
-              {message && <div className="alert-ok">{message}</div>}
+            {error && <div role="alert">{error}</div>}
+            {message && <div className="alert-ok">{message}</div>}
 
-              {tab === "signin" && (
-                <form onSubmit={handleSignIn} className="page">
+            {tab === "signin" && (
+              <form onSubmit={handleSignIn} className="page">
+                <div className="ws-field">
+                  <label>Work email</label>
+                  <input
+                    className="ws-input"
+                    type="email"
+                    required
+                    placeholder="owner@mymane.in"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </div>
+                <div className="ws-field">
+                  <label>Password</label>
+                  <input
+                    className="ws-input"
+                    type="password"
+                    required
+                    placeholder="Enter password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </div>
+                <button
+                  className="btn btn-primary"
+                  type="submit"
+                  disabled={busy}
+                >
+                  Sign in
+                </button>
+              </form>
+            )}
+
+            {tab === "activate" && (
+              <form onSubmit={handleActivate} className="page">
+                <div className="ws-field">
+                  <label>Activation token</label>
+                  <input
+                    className="ws-input"
+                    type="text"
+                    required
+                    placeholder="Paste invite token"
+                    value={token}
+                    onChange={(e) => setToken(e.target.value)}
+                  />
+                </div>
+                <div className="ws-field">
+                  <label>New password (min 12 chars)</label>
+                  <input
+                    className="ws-input"
+                    type="password"
+                    required
+                    minLength={12}
+                    placeholder="At least 12 characters"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </div>
+                <button
+                  className="btn btn-primary"
+                  type="submit"
+                  disabled={busy}
+                >
+                  Activate account
+                </button>
+              </form>
+            )}
+
+            {tab === "recover" && (
+              <div className="page">
+                <form onSubmit={handleRequestReset} className="page">
                   <div className="ws-field">
                     <label>Work email</label>
                     <input
@@ -217,38 +287,28 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
                       onChange={(e) => setEmail(e.target.value)}
                     />
                   </div>
-                  <div className="ws-field">
-                    <label>Password</label>
-                    <input
-                      className="ws-input"
-                      type="password"
-                      required
-                      placeholder="Enter your password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                    />
-                  </div>
-                  <button className="primary" type="submit" disabled={busy}>
-                    Sign in
+                  <button
+                    className="btn btn-secondary"
+                    type="submit"
+                    disabled={busy}
+                  >
+                    Request recovery token
                   </button>
                 </form>
-              )}
-
-              {tab === "activate" && (
-                <form onSubmit={handleActivate} className="page">
+                <form onSubmit={handleConfirmReset} className="page">
                   <div className="ws-field">
-                    <label>Single-use activation token</label>
+                    <label>Recovery token</label>
                     <input
                       className="ws-input"
                       type="text"
                       required
-                      placeholder="Paste invitation token"
+                      placeholder="Paste token"
                       value={token}
                       onChange={(e) => setToken(e.target.value)}
                     />
                   </div>
                   <div className="ws-field">
-                    <label>Choose password (min 12 chars)</label>
+                    <label>New password (min 12 chars)</label>
                     <input
                       className="ws-input"
                       type="password"
@@ -259,61 +319,16 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
                       onChange={(e) => setPassword(e.target.value)}
                     />
                   </div>
-                  <button className="primary" type="submit" disabled={busy}>
-                    Activate account
+                  <button
+                    className="btn btn-primary"
+                    type="submit"
+                    disabled={busy}
+                  >
+                    Reset password
                   </button>
                 </form>
-              )}
-
-              {tab === "recover" && (
-                <div className="page">
-                  <form onSubmit={handleRequestReset} className="page">
-                    <div className="ws-field">
-                      <label>Work email</label>
-                      <input
-                        className="ws-input"
-                        type="email"
-                        required
-                        placeholder="owner@mymane.in"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                      />
-                    </div>
-                    <button className="secondary" type="submit" disabled={busy}>
-                      Request recovery token
-                    </button>
-                  </form>
-                  <form onSubmit={handleConfirmReset} className="page">
-                    <div className="ws-field">
-                      <label>Recovery token</label>
-                      <input
-                        className="ws-input"
-                        type="text"
-                        required
-                        placeholder="Paste recovery token"
-                        value={token}
-                        onChange={(e) => setToken(e.target.value)}
-                      />
-                    </div>
-                    <div className="ws-field">
-                      <label>New password (min 12 chars)</label>
-                      <input
-                        className="ws-input"
-                        type="password"
-                        required
-                        minLength={12}
-                        placeholder="At least 12 characters"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                      />
-                    </div>
-                    <button className="primary" type="submit" disabled={busy}>
-                      Confirm password reset
-                    </button>
-                  </form>
-                </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -324,23 +339,45 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>Team &amp; account</h1>
+          <h1>{session.employee.fullName}</h1>
           <p>
-            Manage your active sessions, employee invitations, and role-based
-            permissions.
+            {session.employee.email} · {session.employee.role} ·{" "}
+            {session.employee.department}
           </p>
         </div>
         <div className="page-actions">
+          {isAdmin && (
+            <div className="seg">
+              <button
+                type="button"
+                className={viewTab === "members" ? "chosen" : ""}
+                onClick={() => setViewTab("members")}
+              >
+                Members ({team.length})
+              </button>
+              <button
+                type="button"
+                className={viewTab === "invite" ? "chosen" : ""}
+                onClick={() => setViewTab("invite")}
+              >
+                Invite
+              </button>
+            </div>
+          )}
           <button
-            className="secondary"
+            className="btn btn-secondary"
             type="button"
             onClick={handleLogoutAll}
             disabled={busy}
           >
             <Shield />
-            Log out all devices
+            Log out all
           </button>
-          <button className="secondary" type="button" onClick={onSignedOut}>
+          <button
+            className="btn btn-secondary"
+            type="button"
+            onClick={onSignedOut}
+          >
             <LogOut />
             Sign out
           </button>
@@ -349,152 +386,139 @@ export function DashboardPanel({ session, onSignedIn, onSignedOut }: Props) {
 
       {error && <div role="alert">{error}</div>}
 
-      <div className="card">
-        <div className="card-head">
-          <h3>{session.employee.fullName}</h3>
-          <span className="ws-badge ws-badge-accent">
-            {session.employee.role}
-          </span>
-        </div>
-        <div className="card-body">
-          <div className="inbox-meta">
-            <span>{session.employee.email}</span>
-            <span>· Department: {session.employee.department}</span>
-            <span>· Methods: {session.employee.methods.join(", ")}</span>
+      {isAdmin && viewTab === "members" && (
+        <div className="card">
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {team.map((member) => (
+                  <tr key={member.id}>
+                    <td>
+                      <b>{member.fullName}</b>
+                    </td>
+                    <td>{member.email}</td>
+                    <td>
+                      <span className="ws-badge ws-badge-accent">
+                        {member.role}
+                      </span>
+                    </td>
+                    <td>
+                      <span
+                        className={
+                          member.status === "active"
+                            ? "ws-badge ws-badge-good"
+                            : "ws-badge ws-badge-warn"
+                        }
+                      >
+                        {member.status}
+                      </span>
+                    </td>
+                    <td>
+                      {member.id !== session.employee.id &&
+                        member.status === "active" && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            style={{ height: 30, fontSize: 12.5 }}
+                            onClick={() => void handleDeactivate(member.id)}
+                          >
+                            Deactivate
+                          </button>
+                        )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
-      </div>
+      )}
 
-      {isAdmin && (
-        <div className="two-col">
-          <div className="card">
-            <div className="card-head">
-              <h3>
-                <UserPlus style={{ display: "inline", marginRight: 6 }} />
-                Invite employee
-              </h3>
+      {isAdmin && viewTab === "invite" && (
+        <div className="card" style={{ maxWidth: 520 }}>
+          <div className="card-head">
+            <h3>
+              <UserPlus />
+              Invite employee
+            </h3>
+          </div>
+          <form className="card-body" onSubmit={handleInvite}>
+            <div className="ws-field">
+              <label>Work email</label>
+              <input
+                className="ws-input"
+                type="email"
+                required
+                placeholder="name@mymane.in"
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+              />
             </div>
-            <form className="card-body" onSubmit={handleInvite}>
+            <div className="ws-field">
+              <label>Full name</label>
+              <input
+                className="ws-input"
+                type="text"
+                required
+                placeholder="Employee full name"
+                value={inviteName}
+                onChange={(e) => setInviteName(e.target.value)}
+              />
+            </div>
+            <div className="form-row">
               <div className="ws-field">
-                <label>Work email</label>
-                <input
-                  className="ws-input"
-                  type="email"
-                  required
-                  placeholder="name@mymane.in"
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                />
+                <label>Role</label>
+                <select
+                  className="ws-select"
+                  value={inviteRole}
+                  onChange={(e) =>
+                    setInviteRole(e.target.value as EmployeeProfile["role"])
+                  }
+                >
+                  <option value="sales">Sales</option>
+                  <option value="qa">QA</option>
+                  <option value="manager">Manager</option>
+                  {session.employee.role === "owner" && (
+                    <option value="owner">Owner</option>
+                  )}
+                </select>
               </div>
               <div className="ws-field">
-                <label>Full name</label>
+                <label>Department</label>
                 <input
                   className="ws-input"
                   type="text"
                   required
-                  placeholder="Employee full name"
-                  value={inviteName}
-                  onChange={(e) => setInviteName(e.target.value)}
+                  placeholder="operations"
+                  value={inviteDept}
+                  onChange={(e) => setInviteDept(e.target.value)}
                 />
               </div>
-              <div className="form-row">
-                <div className="ws-field">
-                  <label>Role</label>
-                  <select
-                    className="ws-select"
-                    value={inviteRole}
-                    onChange={(e) =>
-                      setInviteRole(e.target.value as EmployeeProfile["role"])
-                    }
-                  >
-                    <option value="sales">sales</option>
-                    <option value="qa">qa</option>
-                    <option value="manager">manager</option>
-                    {session.employee.role === "owner" && (
-                      <option value="owner">owner</option>
-                    )}
-                  </select>
-                </div>
-                <div className="ws-field">
-                  <label>Department</label>
-                  <input
-                    className="ws-input"
-                    type="text"
-                    required
-                    placeholder="operations"
-                    value={inviteDept}
-                    onChange={(e) => setInviteDept(e.target.value)}
-                  />
-                </div>
-              </div>
-              <div className="form-actions">
-                <button className="primary" type="submit" disabled={busy}>
-                  Create pending account
-                </button>
-              </div>
-              {issuedToken && (
-                <div className="alert-ok" role="status">
-                  One-time activation token: <code>{issuedToken}</code>
-                </div>
-              )}
-            </form>
-          </div>
-
-          <div className="card">
-            <div className="card-head">
-              <h3>Team directory ({team.length})</h3>
             </div>
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Role</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {team.map((emp) => (
-                    <tr key={emp.id}>
-                      <td>
-                        <b>{emp.fullName}</b>
-                        <small style={{ display: "block" }}>{emp.email}</small>
-                      </td>
-                      <td>
-                        <span className="ws-badge ws-badge-accent">
-                          {emp.role}
-                        </span>
-                      </td>
-                      <td>
-                        <span
-                          className={
-                            emp.status === "active"
-                              ? "ws-badge ws-badge-good"
-                              : "ws-badge ws-badge-warn"
-                          }
-                        >
-                          {emp.status}
-                        </span>
-                      </td>
-                      <td>
-                        {emp.id !== session.employee.id &&
-                          emp.status !== "deactivated" && (
-                            <button
-                              type="button"
-                              className="secondary"
-                              onClick={() => void handleDeactivate(emp.id)}
-                            >
-                              Deactivate
-                            </button>
-                          )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="form-actions">
+              <button
+                className="btn btn-primary"
+                type="submit"
+                disabled={busy}
+              >
+                Create invite
+              </button>
             </div>
-          </div>
+            {issuedToken && (
+              <div className="alert-ok" role="status">
+                Activation token: <code>{issuedToken}</code>
+              </div>
+            )}
+          </form>
         </div>
       )}
     </div>

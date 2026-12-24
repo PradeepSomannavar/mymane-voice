@@ -1,35 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Activity,
   AudioLines,
-  ChevronDown,
-  ChevronRight,
   Check,
-  CircleHelp,
+  ChevronDown,
   Clock3,
   Copy,
   FileText,
-  Globe2,
   Headphones,
   History,
   IndianRupee,
-  Layers3,
   MessageSquareText,
   Mic,
   MicOff,
   Monitor,
   Moon,
-  PanelLeft,
   Pause,
   Phone,
   PhoneOff,
   Play,
-  Radio,
   Settings2,
   SlidersHorizontal,
   Sun,
-  Timer,
+  Users,
   Volume2,
   VolumeX,
   X,
@@ -41,8 +34,8 @@ import {
   scenarios,
   type IsolationStatus,
   type Line,
-  type Usage,
   type Status,
+  type Usage,
 } from "./trial";
 import {
   resolveEmployeeTheme,
@@ -59,21 +52,16 @@ import type { createCall } from "./room";
 import "@fontsource-variable/geist";
 import "./style.css";
 
-const themes = ["Light", "Dark", "System"];
+const themes: ThemePreference[] = ["Light", "Dark", "System"];
 type ActiveView = "playground" | "calls" | "properties" | "config" | "account";
-const VIEW_TITLES: Record<ActiveView, string> = {
-  playground: "Voice playground",
-  calls: "Call history",
-  properties: "Properties & docs",
-  config: "AI config & leads",
-  account: "Team & account",
-};
+
 type HistoryEntry = {
   title: string;
   when: string;
   lines: Line[];
   duration: number;
 };
+
 function App() {
   const [probe, setProbe] = useState("");
   async function checkLocalAudio() {
@@ -90,47 +78,50 @@ function App() {
       );
     }
   }
+
   const [theme, setTheme] = useState<ThemePreference>(() =>
     resolveEmployeeTheme(null, localStorage.getItem("trial-theme")),
   );
   const [authSession, setAuthSession] = useState<AuthSession | null>(null);
   const [activeView, setActiveView] = useState<ActiveView>("playground");
-  const [compact, toggle] = useState(false);
   const [live, setLive] = useState(false);
   const [status, setStatus] = useState<Status>();
   const [panel, setPanel] = useState("");
   const [idx, select] = useState(0);
-  const [running, run] = useState(false),
-    [paused, pause] = useState(false),
-    [mute, setMute] = useState(false);
+  const [running, run] = useState(false);
+  const [paused, pause] = useState(false);
+  const [mute, setMute] = useState(false);
   const [speechStart, setSpeechStart] = useState<number>();
   const [isolation, setIsolation] = useState<IsolationStatus>();
   const [phase, setPhase] = useState("Ready");
-  const [elapsed, tick] = useState(0),
-    [level, signal] = useState(0);
+  const [elapsed, tick] = useState(0);
+  const [level, signal] = useState(0);
   const [lines, update] = useState<Line[]>([]);
   const [history, save] = useState<HistoryEntry[]>([]);
-  const [usage, meter] = useState<Usage>(),
-    [ttft, first] = useState<number>(),
-    [latency, speed] = useState<number>();
-  const [notice, warn] = useState(""),
-    [copied, copy] = useState(false);
+  const [usage, meter] = useState<Usage>();
+  const [latency, speed] = useState<number>();
+  const [notice, warn] = useState("");
+  const [copied, copy] = useState(false);
+
   const call = useRef<ReturnType<typeof createCall> | null>(null);
-  const gen = useRef(0),
-    secs = useRef(0),
-    log = useRef<Line[]>([]);
-  const list = useRef<HTMLDivElement>(null),
-    dialog = useRef<HTMLDialogElement>(null);
+  const gen = useRef(0);
+  const secs = useRef(0);
+  const log = useRef<Line[]>([]);
+  const list = useRef<HTMLDivElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+
   const scenario = scenarios[idx];
   const title = live ? "Live microphone" : scenario.name;
   const canLive = status && !status.missing.length;
   const ready = live && !canLive ? "Setup needed" : phase;
+
   function refresh() {
     fetch("/api/status")
       .then((r) => r.json())
       .then(setStatus)
       .catch(() => setStatus(undefined));
   }
+
   useEffect(() => {
     refresh();
     return () => {
@@ -138,12 +129,14 @@ function App() {
       window.speechSynthesis?.cancel();
     };
   }, []);
+
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     if (!authSession) {
       localStorage.setItem("trial-theme", theme);
     }
   }, [theme, authSession]);
+
   async function chooseTheme(next: ThemePreference) {
     setTheme(next);
     if (authSession) {
@@ -155,17 +148,21 @@ function App() {
       }
     }
   }
+
   useEffect(() => {
     if (panel) dialog.current?.showModal();
     else dialog.current?.close();
   }, [panel]);
+
   useEffect(() => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
   }, [lines]);
+
   function append(role: Line["role"], text: string) {
     log.current = [...log.current, { role, text, time: secs.current }];
     update(log.current);
   }
+
   function reset() {
     setSpeechStart(undefined);
     setIsolation(undefined);
@@ -176,11 +173,11 @@ function App() {
     setPhase("Ready");
     warn("");
     meter(undefined);
-    first(undefined);
     speed(undefined);
     signal(0);
     copy(false);
   }
+
   function stop(reason = "") {
     gen.current++;
     call.current?.close();
@@ -192,7 +189,7 @@ function App() {
     setMute(false);
     setPhase(reason ? "Stopped" : "Ended");
     warn(reason);
-    if (log.current.length)
+    if (log.current.length) {
       save((prev) =>
         [
           {
@@ -207,7 +204,9 @@ function App() {
           ...prev,
         ].slice(0, 10),
       );
+    }
   }
+
   async function start() {
     if (live && !canLive) {
       refresh();
@@ -229,8 +228,9 @@ function App() {
         (e) => {
           if (gen.current !== id) return;
           if (e.ended) return stop();
-          if (e.callerSpeaking != null)
+          if (e.callerSpeaking != null) {
             setSpeechStart(e.callerSpeaking ? secs.current : undefined);
+          }
           if (e.isolation) {
             setIsolation(e.isolation);
             if (e.isolation.bypassed) {
@@ -242,7 +242,6 @@ function App() {
           if (e.role && e.text) append(e.role, e.text);
           if (e.usage) meter(e.usage);
           if (e.latency != null) speed(e.latency);
-          if (e.ttft != null) first(e.ttft);
         },
         (msg) => {
           if (gen.current === id) stop(msg);
@@ -254,21 +253,24 @@ function App() {
       );
       await call.current.start();
     } catch {
-      if (gen.current === id)
+      if (gen.current === id) {
         stop("The live audio module could not load. Please reload.");
+      }
     }
   }
+
   useEffect(() => {
     if (!running || paused) return;
-    const start = performance.now(),
-      base = secs.current;
+    const started = performance.now();
+    const base = secs.current;
     const t = setInterval(() => {
-      secs.current = base + Math.floor((performance.now() - start) / 1000);
+      secs.current = base + Math.floor((performance.now() - started) / 1000);
       tick(secs.current);
       if (secs.current >= 300) stop();
     }, 250);
     return () => clearInterval(t);
   }, [running, paused]);
+
   useEffect(() => {
     if (!running || live || paused) return;
     const current = lines.length;
@@ -277,8 +279,9 @@ function App() {
         if (
           !window.speechSynthesis?.speaking &&
           !window.speechSynthesis?.pending
-        )
+        ) {
           stop();
+        }
       }, 1500);
       return () => clearInterval(end);
     }
@@ -292,10 +295,11 @@ function App() {
           u.rate = current % 2 ? 1.04 : 0.98;
           u.pitch = current % 2 ? 0.84 : 1.06;
           u.onerror = (e) => {
-            if (e.error !== "canceled" && e.error !== "interrupted")
+            if (e.error !== "canceled" && e.error !== "interrupted") {
               warn(
                 "Voice unavailable on this device. Follow the transcript instead.",
               );
+            }
           };
           window.speechSynthesis.speak(u);
         }
@@ -303,7 +307,8 @@ function App() {
       current ? Math.max(3300, scenario.lines[current - 1].length * 85) : 100,
     );
     return () => clearTimeout(id);
-  }, [running, live, lines, paused, mute]);
+  }, [running, live, lines, paused, mute, idx, scenario]);
+
   async function silence() {
     try {
       if (live) await call.current?.mute(!mute);
@@ -313,480 +318,379 @@ function App() {
       stop("Could not change the microphone state.");
     }
   }
+
   function changeScenario(n: number) {
     select(n);
     setLive(false);
     reset();
     setPanel("");
   }
+
   function togglePause() {
     if (paused) window.speechSynthesis?.resume();
     else window.speechSynthesis?.pause();
     pause(!paused);
   }
-  function transcript(items: Line[]) {
-    return (
-      <div
-        className="chat-pane"
-        style={{ maxHeight: "none", padding: "14px 16px" }}
-      >
-        {items.map((line, i) => (
-          <div
-            key={i}
-            className={`chat-msg ${line.role === "user" ? "caller" : "agent"}`}
-          >
-            <div className="chat-meta">
-              <b>
-                {line.role === "user"
-                  ? live
-                    ? "You"
-                    : "Caller"
-                  : line.role === "trial"
-                    ? "Tool"
-                    : "Dhvani"}
-              </b>
-              <span>{clock(line.time)}</span>
-            </div>
-            <div className="chat-bubble">{line.text}</div>
-          </div>
-        ))}
-      </div>
-    );
-  }
-  const ms = (n?: number) => (n == null ? "—" : Math.round(n * 1000) + " ms");
+
+  const ms = (n?: number) => (n == null ? "—" : `${Math.round(n * 1000)} ms`);
   const price = live
     ? status?.rates && usage
-      ? "₹" + cost(usage, elapsed, status.rates).toFixed(3)
+      ? `₹${cost(usage, elapsed, status.rates).toFixed(2)}`
       : "—"
     : "₹0.00";
-  const workspaceNav: Array<[ActiveView, string, typeof AudioLines]> = [
-    ["playground", "Voice playground", AudioLines],
-    ["calls", "Call history", History],
-    ["properties", "Properties & docs", FileText],
-    ["config", "AI config & leads", SlidersHorizontal],
-    ["account", authSession ? "Team & account" : "Employee sign in", Settings2],
+
+  const navItems: Array<[ActiveView, string, typeof AudioLines]> = [
+    ["playground", "Voice", AudioLines],
+    ["calls", "Calls", History],
+    ["properties", "Properties", FileText],
+    ["config", "AI & Leads", SlidersHorizontal],
+    ["account", authSession ? "Team" : "Sign in", Users],
   ];
+
   return (
-    <div className={"shell " + (compact ? "compact" : "")}>
-      <aside>
-        <div className="brand">
-          <svg viewBox="0 0 36 36" aria-hidden>
-            <rect width="36" height="36" rx="9" fill="#5045e5" />
-            <path
-              d="M7 25V15l6-5 5 5 5-5 6 5v10M13 25v-8l5 5 5-5v8"
-              fill="none"
-              stroke="white"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          <strong>MyMane</strong>
-          <small>Voice</small>
-        </div>
-        <label className="group">Workspace</label>
-        {workspaceNav.map(([id, name, Icon]) => (
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="topbar-inner">
           <button
-            key={id}
-            title={name}
-            className={activeView === id ? "active" : ""}
-            onClick={() => {
-              setActiveView(id);
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
+            type="button"
+            className="brand-mark"
+            onClick={() => setActiveView("playground")}
           >
-            <Icon />
-            <span>{name}</span>
+            <svg viewBox="0 0 36 36" aria-hidden>
+              <rect width="36" height="36" rx="9" fill="#4f46e5" />
+              <path
+                d="M7 25V15l6-5 5 5 5-5 6 5v10M13 25v-8l5 5 5-5v8"
+                fill="none"
+                stroke="white"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span>MyMane</span>
           </button>
-        ))}
-        <div className="grow" />
-        <label className="group">Tools</label>
-        <button title="Scenarios" onClick={() => setPanel("Scenarios")}>
-          <Layers3 />
-          <span>Sample scenarios</span>
-        </button>
-        <button
-          title="Connections"
-          onClick={() => {
-            refresh();
-            setPanel("Connections");
-          }}
-        >
-          <Settings2 />
-          <span>Connections</span>
-        </button>
-        <button title="Help" onClick={() => setPanel("Quick guide")}>
-          <CircleHelp />
-          <span>Help & guide</span>
-        </button>
-        <div className="profile">
-          <div>
-            {authSession
-              ? authSession.employee.fullName.slice(0, 2).toUpperCase()
-              : "MM"}
-          </div>
-          <span>
-            <b>{authSession ? authSession.employee.fullName : "MyMane"}</b>
-            <small>
-              {authSession ? authSession.employee.role : "Local workspace"}
-            </small>
-          </span>
-        </div>
-      </aside>
-      <main>
-        <header>
-          <button
-            title="Toggle sidebar"
-            className="icon sidebar"
-            onClick={() => toggle(!compact)}
-          >
-            <PanelLeft />
-          </button>
-          <span className="crumb">Workspace</span>
-          <ChevronRight className="crumb" />
-          <b>{VIEW_TITLES[activeView]}</b>
+
+          <nav className="topnav" aria-label="Workspace navigation">
+            {navItems.map(([id, label, Icon]) => (
+              <button
+                key={id}
+                type="button"
+                className={`topnav-btn ${activeView === id ? "active" : ""}`}
+                onClick={() => {
+                  setActiveView(id);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              >
+                <Icon />
+                {label}
+              </button>
+            ))}
+          </nav>
+
           <div className="grow" />
-          <button
-            className="mobile"
-            title="Call history"
-            onClick={() => setActiveView("calls")}
-          >
-            <History />
-          </button>
-          <button
-            className="connection"
-            onClick={() => {
-              refresh();
-              setPanel("Connections");
+
+          <div className="topbar-actions">
+            <button
+              type="button"
+              className="status-pill"
+              onClick={() => {
+                refresh();
+                setPanel("Connections");
+              }}
+            >
+              <i className={`dot ${status ? "online" : ""}`} />
+              {status ? "Local server" : "Offline preview"}
+            </button>
+
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Theme"
+              onClick={() => setPanel("Appearance")}
+            >
+              {theme === "Light" ? (
+                <Sun />
+              ) : theme === "Dark" ? (
+                <Moon />
+              ) : (
+                <Monitor />
+              )}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="canvas">
+        {activeView === "calls" && (
+          <CallHistoryPanel
+            session={authSession}
+            localSessions={history}
+            onOpenSignIn={() => setActiveView("account")}
+          />
+        )}
+
+        {activeView === "properties" && (
+          <PropertiesPanel
+            session={authSession}
+            onOpenSignIn={() => setActiveView("account")}
+          />
+        )}
+
+        {activeView === "config" && (
+          <AgentConfigPanel
+            session={authSession}
+            onOpenSignIn={() => setActiveView("account")}
+          />
+        )}
+
+        {activeView === "account" && (
+          <DashboardPanel
+            session={authSession}
+            onSignedIn={(next) => {
+              setAuthSession(next);
+              setTheme(resolveEmployeeTheme(next.employee, "Light"));
             }}
-          >
-            <i className={status ? "online" : ""} />
-            {status ? "Local server" : "Offline preview"}
-          </button>
-          <button
-            className="icon"
-            aria-label="Theme"
-            onClick={() => setPanel("Appearance")}
-          >
-            {theme === "Light" ? (
-              <Sun />
-            ) : theme === "Dark" ? (
-              <Moon />
-            ) : (
-              <Monitor />
-            )}
-          </button>
-        </header>
-        <section className="wrap">
-          {activeView === "calls" && (
-            <CallHistoryPanel
-              session={authSession}
-              localSessions={history}
-              onOpenSignIn={() => setActiveView("account")}
-            />
-          )}
-          {activeView === "properties" && (
-            <PropertiesPanel
-              session={authSession}
-              onOpenSignIn={() => setActiveView("account")}
-            />
-          )}
-          {activeView === "config" && (
-            <AgentConfigPanel
-              session={authSession}
-              onOpenSignIn={() => setActiveView("account")}
-            />
-          )}
-          {activeView === "account" && (
-            <DashboardPanel
-              session={authSession}
-              onSignedIn={(next) => {
-                setAuthSession(next);
-                setTheme(resolveEmployeeTheme(next.employee, "Light"));
-              }}
-              onSignedOut={() => {
-                setAuthSession(null);
-                setTheme(
-                  resolveEmployeeTheme(
-                    null,
-                    localStorage.getItem("trial-theme"),
-                  ),
-                );
-              }}
-            />
-          )}
-          {activeView === "playground" && (
-            <>
-              <div className="heading">
-                <div>
-                  <h1>Voice playground</h1>
-                  <p>
-                    Test your receptionist and review each turn of the
-                    conversation.
-                  </p>
+            onSignedOut={() => {
+              setAuthSession(null);
+              setTheme(
+                resolveEmployeeTheme(null, localStorage.getItem("trial-theme")),
+              );
+            }}
+          />
+        )}
+
+        {activeView === "playground" && (
+          <div className="page">
+            <div className="page-head">
+              <div>
+                <h1>Voice playground</h1>
+                <p>Talk with Dhvani or play a sample conversation.</p>
+              </div>
+              <div className="seg">
+                {["Sample call", "Live mic"].map((text, i) => (
+                  <button
+                    key={text}
+                    type="button"
+                    disabled={running}
+                    className={live === !!i ? "chosen" : ""}
+                    onClick={() => {
+                      if (live !== !!i) {
+                        reset();
+                        setLive(!!i);
+                        refresh();
+                      }
+                    }}
+                  >
+                    {i ? <Mic /> : <Headphones />}
+                    {text}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {notice && <div role="alert">{notice}</div>}
+
+            <div className="voice-grid">
+              <div className="card stage-card">
+                <div className="stage-top">
+                  <span className="ws-badge">
+                    <i className={`dot ${running && !paused ? "online" : ""}`} />
+                    {paused ? "Paused" : ready}
+                  </span>
+                  <span className="ws-badge ws-badge-accent">
+                    {live ? "Auto-detect" : scenario.lang}
+                  </span>
                 </div>
-                <div className="seg">
-                  {["Sample call", "Live mic"].map((text, i) => (
+
+                <div className="stage-center">
+                  <Orb active={running && !paused} level={level} />
+                  <h2>Dhvani</h2>
+                  <p role="status">
+                    {live &&
+                    running &&
+                    !mute &&
+                    speechStart != null &&
+                    elapsed - speechStart >= 10
+                      ? "Continuous speech detected. Pause or mute briefly."
+                      : "MyMane Voice Receptionist"}
+                  </p>
+
+                  <div className="stage-controls">
+                    {running && (
+                      <button
+                        type="button"
+                        title={mute ? "Unmute" : "Mute"}
+                        className="btn btn-secondary"
+                        disabled={live && phase !== "Connected"}
+                        onClick={silence}
+                      >
+                        {live ? (
+                          mute ? (
+                            <MicOff />
+                          ) : (
+                            <Mic />
+                          )
+                        ) : mute ? (
+                          <VolumeX />
+                        ) : (
+                          <Volume2 />
+                        )}
+                      </button>
+                    )}
+
+                    {!running ? (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={start}
+                      >
+                        {live ? (
+                          canLive ? (
+                            <Phone />
+                          ) : (
+                            <Settings2 />
+                          )
+                        ) : (
+                          <Play fill="currentColor" />
+                        )}
+                        {live
+                          ? canLive
+                            ? "Start live call"
+                            : "Set up live mic"
+                          : phase === "Ended"
+                            ? "Replay sample"
+                            : "Play sample call"}
+                      </button>
+                    ) : (
+                      <>
+                        {!live && (
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            onClick={togglePause}
+                          >
+                            {paused ? <Play /> : <Pause />}
+                            {paused ? "Resume" : "Pause"}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-danger"
+                          onClick={() => stop()}
+                        >
+                          <PhoneOff />
+                          End call
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="metrics-strip">
+                  <span>
+                    <Clock3 />
+                    <b>{clock(elapsed)}</b>
+                  </span>
+                  <span>
+                    <Zap />
+                    <b>{ms(latency)}</b>
+                  </span>
+                  <span>
+                    <IndianRupee />
+                    <b>{price}</b>
+                  </span>
+                  {live && isolation && (
+                    <span className="ws-badge ws-badge-good">
+                      {isolation.active ? isolation.mode : "Isolation off"}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="card transcript-card">
+                <div className="card-head">
+                  <h3>
+                    <MessageSquareText />
+                    Transcript
+                    <span className="ws-badge">{lines.length}</span>
+                  </h3>
+                  <div className="page-actions">
+                    {!live && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ height: 30, fontSize: 12.5, padding: "0 10px" }}
+                        disabled={running}
+                        onClick={() => setPanel("Scenarios")}
+                      >
+                        {scenario.name}
+                        <ChevronDown />
+                      </button>
+                    )}
                     <button
-                      key={text}
-                      disabled={running}
-                      className={live === !!i ? "chosen" : ""}
-                      onClick={() => {
-                        if (live !== !!i) {
-                          reset();
-                          setLive(!!i);
-                          refresh();
+                      type="button"
+                      className="btn btn-ghost"
+                      disabled={!lines.length}
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(
+                            lines
+                              .map((x) => `${clock(x.time)} ${x.role}: ${x.text}`)
+                              .join("\n"),
+                          );
+                          copy(true);
+                          setTimeout(() => copy(false), 1600);
+                        } catch {
+                          warn("Clipboard blocked. Select text to copy.");
                         }
                       }}
                     >
-                      {i ? <Mic /> : <Headphones />}
-                      {text}
+                      {copied ? <Check /> : <Copy />}
+                      {copied ? "Copied" : "Copy"}
                     </button>
-                  ))}
+                  </div>
                 </div>
-              </div>
-              <div className="gridbox">
-                <div className="column">
-                  <article className="stage">
-                    <div className="topline">
-                      <span className="pill">
-                        <i className={running && !paused ? "online" : ""} />
-                        {paused ? "Paused" : ready}
-                      </span>
-                      <time>
-                        <Timer />
-                        {clock(elapsed)}
-                      </time>
-                    </div>
-                    <Orb active={running && !paused} level={level} />
-                    <h2>Dhvani</h2>
-                    <p role="status">
-                      {live &&
-                      running &&
-                      !mute &&
-                      speechStart != null &&
-                      elapsed - speechStart >= 10
-                        ? "Continuous speech detected. Pause or mute your mic briefly."
-                        : "MyMane AI receptionist"}
-                    </p>
-                    <div className="controls">
-                      {running && (
-                        <button
-                          title={mute ? "Unmute" : "Mute"}
-                          className="secondary"
-                          disabled={live && phase !== "Connected"}
-                          onClick={silence}
-                        >
-                          {live ? (
-                            mute ? (
-                              <MicOff />
-                            ) : (
-                              <Mic />
-                            )
-                          ) : mute ? (
-                            <VolumeX />
-                          ) : (
-                            <Volume2 />
-                          )}
-                        </button>
-                      )}
-                      {!running ? (
-                        <button className="primary" onClick={start}>
-                          {live ? (
-                            canLive ? (
-                              <Phone />
-                            ) : (
-                              <Settings2 />
-                            )
-                          ) : (
-                            <Play fill="currentColor" />
-                          )}
-                          {live
-                            ? canLive
-                              ? "Start live call"
-                              : "Set up live mic"
-                            : phase === "Ended"
-                              ? "Replay sample"
-                              : "Play sample call"}
-                        </button>
-                      ) : (
-                        <>
-                          {!live && (
-                            <button className="primary" onClick={togglePause}>
-                              {paused ? <Play /> : <Pause />}
-                              {paused ? "Resume" : "Pause"}
-                            </button>
-                          )}
-                          <button className="danger" onClick={() => stop()}>
-                            <PhoneOff />
-                            End call
-                          </button>
-                        </>
-                      )}
-                    </div>
-                    <small>
-                      {live
-                        ? "Synthetic enquiries only · 5 minute limit"
-                        : "Scripted audio · No microphone required"}
-                    </small>
-                  </article>
-                  {notice && <div role="alert">{notice}</div>}
-                  <article className="transcript">
-                    <div className="bar">
-                      <MessageSquareText />
-                      <h3>Transcript</h3>
-                      <span className="count">{lines.length}</span>
-                      <div className="grow" />
-                      <button
-                        className="copy"
-                        disabled={!lines.length}
-                        onClick={async () => {
-                          try {
-                            await navigator.clipboard.writeText(
-                              lines
-                                .map(
-                                  (x) =>
-                                    clock(x.time) +
-                                    " " +
-                                    x.role +
-                                    ": " +
-                                    x.text,
-                                )
-                                .join("\n"),
-                            );
-                            copy(true);
-                            setTimeout(() => copy(false), 1600);
-                          } catch {
-                            warn(
-                              "Clipboard blocked. Select transcript text to copy.",
-                            );
-                          }
-                        }}
+
+                <div ref={list} className="chat-scroll" aria-live="polite">
+                  {lines.length ? (
+                    lines.map((line, i) => (
+                      <div
+                        key={i}
+                        className={`chat-msg ${line.role === "user" ? "caller" : "agent"}`}
                       >
-                        {copied ? <Check /> : <Copy />}
-                        {copied ? "Copied" : "Copy"}
-                      </button>
-                    </div>
-                    <div ref={list} className="scroll" aria-live="polite">
-                      {lines.length ? (
-                        transcript(lines)
-                      ) : (
-                        <div className="empty">
-                          <FileText />
-                          <p>
-                            {live
-                              ? "Speak to Dhvani to start the transcript."
-                              : "Play a sample call to see the transcript."}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  </article>
-                </div>
-                <div className="column">
-                  <article>
-                    <div className="bar">
-                      <SlidersHorizontal />
-                      <h3>Test setup</h3>
-                    </div>
-                    <div className="pad">
-                      {!live && (
-                        <>
-                          <label>Scenario</label>
-                          <button
-                            className="field"
-                            disabled={running}
-                            onClick={() => setPanel("Scenarios")}
-                          >
-                            <Phone />
-                            {scenario.name}
-                            <ChevronDown />
-                          </button>
-                        </>
-                      )}
-                      <div className="row">
-                        <Globe2 />
-                        Language<b>{live ? "Auto-detect" : scenario.lang}</b>
-                      </div>
-                      <div className="row">
-                        <Volume2 />
-                        Voice<b>{live ? "Sarvam" : "Browser voice"}</b>
-                      </div>
-                      <div className="row">
-                        <Radio />
-                        Model
-                        <b>
-                          {live ? status?.model || "Unavailable" : "Scripted"}
-                        </b>
-                      </div>
-                      {live && (
-                        <div className="row">
-                          <Mic />
-                          Isolation
+                        <div className="chat-meta">
                           <b>
-                            {isolation
-                              ? isolation.bypassed
-                                ? `Bypassed (${isolation.mode})`
-                                : isolation.active
-                                  ? `${isolation.mode} · active`
-                                  : "Off"
-                              : status?.voiceIsolator
-                                ? status.voiceIsolator.mode === "off"
-                                  ? "Off"
-                                  : status.voiceIsolator.ready
-                                    ? `${status.voiceIsolator.mode} · ready`
-                                    : `${status.voiceIsolator.mode} · missing model`
-                                : "Unavailable"}
+                            {line.role === "user"
+                              ? live
+                                ? "You"
+                                : "Caller"
+                              : line.role === "trial"
+                                ? "Tool"
+                                : "Dhvani"}
                           </b>
+                          <span>{clock(line.time)}</span>
                         </div>
-                      )}
-                    </div>
-                  </article>
-                  <article>
-                    <div className="bar">
-                      <Activity />
-                      <h3>Session metrics</h3>
-                    </div>
-                    <div className="pad stats">
-                      <div className="row">
-                        <Clock3 />
-                        Duration<b>{clock(elapsed)}</b>
+                        <div className="chat-bubble">{line.text}</div>
                       </div>
-                      <div className="row">
-                        <Zap />
-                        Response time<b>{ms(latency)}</b>
-                      </div>
-                      <div className="row">
-                        <Timer />
-                        First token<b>{ms(ttft)}</b>
-                      </div>
-                      <div className="row">
-                        <IndianRupee />
-                        Estimated cost<b>{price}</b>
-                      </div>
+                    ))
+                  ) : (
+                    <div className="empty-state">
+                      <MessageSquareText />
+                      <h3>No messages yet</h3>
+                      <p>
+                        {live
+                          ? "Start a live call and speak to Dhvani."
+                          : "Start a sample call to hear a demo conversation."}
+                      </p>
                     </div>
-                    <div className="note">
-                      {live
-                        ? status?.rates
-                          ? "Based on reported usage and your configured rates."
-                          : "Add provider rates in .env to estimate costs."
-                        : "Latency is measured in live mic mode."}
-                    </div>
-                  </article>
-                  <button
-                    className="guide"
-                    onClick={() => setPanel("Quick guide")}
-                  >
-                    <CircleHelp />
-                    Playground guide
-                    <ChevronRight />
-                  </button>
+                  )}
                 </div>
               </div>
-            </>
-          )}
-        </section>
+            </div>
+          </div>
+        )}
       </main>
+
       <dialog
         ref={dialog}
         onCancel={() => setPanel("")}
@@ -794,125 +698,99 @@ function App() {
           if (e.target === e.currentTarget) setPanel("");
         }}
       >
-        <div className="content">
-          <div className="bar">
-            <h3>{panel}</h3>
-            <div className="grow" />
-            <button
-              className="icon"
-              aria-label="Close"
-              onClick={() => setPanel("")}
-            >
-              <X />
-            </button>
-          </div>
-          <div className="body">
-            {panel === "Appearance" &&
-              (themes as ThemePreference[]).map((t) => (
+        <div className="dialog-head">
+          <h3>{panel}</h3>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Close"
+            onClick={() => setPanel("")}
+          >
+            <X />
+          </button>
+        </div>
+
+        <div className="dialog-body">
+          {panel === "Appearance" &&
+            themes.map((t) => (
+              <button
+                type="button"
+                className="option"
+                key={t}
+                onClick={() => {
+                  void chooseTheme(t);
+                  setPanel("");
+                }}
+              >
+                {t}
+                {theme === t && <Check />}
+              </button>
+            ))}
+
+          {panel === "Scenarios" && (
+            <>
+              {running && <p>End this call before switching scenarios.</p>}
+              {scenarios.map((s, i) => (
                 <button
+                  type="button"
                   className="option"
-                  key={t}
-                  onClick={() => {
-                    void chooseTheme(t);
-                    setPanel("");
-                  }}
+                  key={s.name}
+                  disabled={running}
+                  onClick={() => changeScenario(i)}
                 >
-                  {t}
-                  {theme === t && <Check />}
+                  <span>
+                    <b>
+                      {s.name} · {s.lang}
+                    </b>
+                    <small>{s.detail}</small>
+                  </span>
+                  {idx === i && !live && <Check />}
                 </button>
               ))}
-            {panel === "Scenarios" && (
-              <>
-                {running && <p>End this call before switching scenarios.</p>}
-                {scenarios.map((s, i) => (
+            </>
+          )}
+
+          {panel === "Connections" && (
+            <>
+              {status?.local && (
+                <>
+                  <h4>Local LiveKit</h4>
+                  <p>Verify two-way local audio without AI credits.</p>
                   <button
-                    className="option"
-                    key={s.name}
-                    disabled={running}
-                    onClick={() => changeScenario(i)}
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={checkLocalAudio}
+                    disabled={probe === "Testing…" || running}
                   >
-                    <span>
-                      {s.name} · {s.lang}
-                      <small>{s.detail}</small>
-                    </span>
-                    {idx === i && !live && <Check />}
+                    Test local audio
                   </button>
-                ))}
-              </>
-            )}
-            {panel === "Connections" && (
-              <>
-                {status?.local && (
-                  <>
-                    <h4>Local LiveKit</h4>
-                    <p>
-                      Send a silent test between two browser participants. No
-                      microphone, AI keys or cloud account needed.
-                    </p>
-                    <button
-                      className="secondary"
-                      onClick={checkLocalAudio}
-                      disabled={probe === "Testing…" || running}
-                    >
-                      Test local audio
-                    </button>
-                    <b role="status">{probe}</b>
-                  </>
-                )}
-                <h4>AI conversation</h4>
-                <p>
-                  {!status
-                    ? "Start the local FastAPI server."
-                    : canLive
-                      ? status.local
-                        ? "Provider settings are present. This check does not confirm the worker is running—restart with python scripts/playground.py --serve --agent before joining."
-                        : "Provider settings are present. This check does not confirm the worker is running—start uv run --locked python -m apps.agent.main start before joining."
-                      : status.local
-                        ? "Add these missing settings to the private .env file and restart with python scripts/playground.py --serve --agent."
-                        : "Add these missing settings to the private .env file and restart the API and worker."}
-                </p>
-                {status?.missing.map((k) => (
-                  <code key={k}>{k}</code>
-                ))}
-                <p>
-                  Live calls use{" "}
-                  {status?.local ? "local LiveKit" : "LiveKit Cloud"}, Sarvam
-                  and the selected model. They may incur charges. Use fictional
-                  details only.
-                </p>
-                <button className="primary" onClick={refresh}>
-                  Check again
-                </button>
-              </>
-            )}
-            {panel === "Quick guide" && (
-              <>
-                <h4>Sample call</h4>
-                <p>
-                  Choose a scenario to hear a scripted exchange. Playback
-                  depends on your installed voices. No microphone or provider
-                  keys are needed.
-                </p>
-                <h4>Live mic</h4>
-                <p>
-                  Connect your providers and restart with{" "}
-                  <code>python scripts/playground.py --serve --agent</code> so
-                  the voice worker joins the room. Try asking for a 2BHK in
-                  Tilakwadi under ₹18,000. Speech and replies use external
-                  services.
-                </p>
-                <h4>Measurements</h4>
-                <p>
-                  Response time is the latest agent-reported end-of-speech to
-                  reply interval. First token measures the model only. Estimated
-                  costs exclude phone charges.
-                </p>
-              </>
-            )}
-          </div>
+                  {probe && <b role="status">{probe}</b>}
+                </>
+              )}
+              <h4>AI conversation</h4>
+              <p>
+                {!status
+                  ? "Start the local FastAPI server."
+                  : canLive
+                    ? "Provider settings are present. Ensure the voice worker is running before joining."
+                    : "Add these missing settings to .env and restart:"}
+              </p>
+              {status?.missing.map((k) => (
+                <code key={k}>{k}</code>
+              ))}
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={refresh}
+              >
+                Check again
+              </button>
+            </>
+          )}
         </div>
       </dialog>
     </div>
   );
 }
+
 createRoot(document.getElementById("root")!).render(<App />);
