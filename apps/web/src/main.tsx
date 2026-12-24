@@ -56,12 +56,7 @@ import "./style.css";
 
 const themes: ThemePreference[] = ["Light", "Dark", "System"];
 type ActiveView =
-  | "dashboard"
-  | "playground"
-  | "calls"
-  | "properties"
-  | "config"
-  | "account";
+  "dashboard" | "playground" | "calls" | "properties" | "config" | "account";
 
 type ExtendedStatus = Status & {
   ttsProvider?: string;
@@ -97,7 +92,6 @@ function App() {
   );
   const [authSession, setAuthSession] = useState<AuthSession | null>(null);
   const [activeView, setActiveView] = useState<ActiveView>("dashboard");
-  const [selectedCallId, setSelectedCallId] = useState<string>("");
   const [live, setLive] = useState(false);
   const [status, setStatus] = useState<ExtendedStatus>();
   const [panel, setPanel] = useState("");
@@ -432,10 +426,8 @@ function App() {
               setLive(isLive);
               setActiveView("playground");
             }}
-            onOpenCall={(callId) => {
-              setSelectedCallId(callId);
-              setActiveView("calls");
-            }}
+            onOpenCalls={() => setActiveView("calls")}
+            onOpenProperties={() => setActiveView("properties")}
             onOpenConfig={() => setActiveView("config")}
             onOpenSignIn={() => setActiveView("account")}
             onOpenConnections={() => setPanel("Connections")}
@@ -447,7 +439,6 @@ function App() {
             <CallHistoryPanel
               session={authSession}
               localSessions={history}
-              initialCallId={selectedCallId}
               onOpenSignIn={() => setActiveView("account")}
             />
           </div>
@@ -527,7 +518,9 @@ function App() {
               <div className="card stage-card">
                 <div className="stage-top">
                   <span className="ws-badge">
-                    <i className={`dot ${running && !paused ? "online" : ""}`} />
+                    <i
+                      className={`dot ${running && !paused ? "online" : ""}`}
+                    />
                     {paused ? "Paused" : ready}
                   </span>
                   <span className="ws-badge ws-badge-accent">
@@ -652,7 +645,11 @@ function App() {
                       <button
                         type="button"
                         className="btn btn-secondary"
-                        style={{ height: 30, fontSize: 12.5, padding: "0 11px" }}
+                        style={{
+                          height: 30,
+                          fontSize: 12.5,
+                          padding: "0 11px",
+                        }}
                         disabled={running}
                         onClick={() => setPanel("Scenarios")}
                       >
@@ -668,7 +665,9 @@ function App() {
                         try {
                           await navigator.clipboard.writeText(
                             lines
-                              .map((x) => `${clock(x.time)} ${x.role}: ${x.text}`)
+                              .map(
+                                (x) => `${clock(x.time)} ${x.role}: ${x.text}`,
+                              )
                               .join("\n"),
                           );
                           copy(true);

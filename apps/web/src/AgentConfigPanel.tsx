@@ -407,9 +407,7 @@ export function AgentConfigPanel({
                         <td>
                           <span
                             className={
-                              rev.active
-                                ? "ws-badge ws-badge-good"
-                                : "ws-badge"
+                              rev.active ? "ws-badge ws-badge-good" : "ws-badge"
                             }
                           >
                             {rev.active ? "active" : "archived"}

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Building2,
   ChevronRight,
-  Download,
   Headphones,
+  History,
   Phone,
-  RefreshCw,
   Settings2,
 } from "lucide-react";
 import type { AuthSession } from "./auth";
@@ -17,28 +17,14 @@ type ExtendedStatus = Status & {
 
 type CallRow = {
   id: string;
-  roomName: string;
-  primaryLanguage: string;
   startedAt: string;
-  durationSeconds: number;
-  turnCount: number;
-  englishSummary: string;
   transferOutcome: string;
-  estimatedCostInr: number;
   lead?: {
-    id: string;
     intent: string;
     propertyType: string;
     locality: string;
     amountInr: number | null;
     bedrooms: number | null;
-    rawExpression: string;
-    status: string;
-  } | null;
-  customer?: {
-    id: string;
-    displayName: string;
-    phoneMasked: string;
   } | null;
 };
 
@@ -47,32 +33,14 @@ type Props = {
   status?: ExtendedStatus;
   onRefreshStatus: () => void;
   onOpenVoice: (live: boolean) => void;
-  onOpenCall: (callId: string) => void;
+  onOpenCalls: () => void;
+  onOpenProperties: () => void;
   onOpenConfig: () => void;
   onOpenSignIn: () => void;
   onOpenConnections: () => void;
 };
 
 type RangeKey = "7d" | "30d" | "90d" | "all";
-type CategoryKey = "all" | "seeker" | "owner" | "other";
-
-function fmtDateIst(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-}
-
-function fmtLen(sec: number): string {
-  const s = Math.max(0, Math.round(sec));
-  const m = Math.floor(s / 60);
-  const rem = s % 60;
-  return m ? `${m}m ${rem}s` : `${rem}s`;
-}
 
 function fmtInrShort(val: number | null | undefined): string {
   if (!val) return "—";
@@ -81,62 +49,28 @@ function fmtInrShort(val: number | null | undefined): string {
   return `₹${val.toLocaleString("en-IN")}`;
 }
 
-function intentCategory(intent?: string): CategoryKey {
-  if (!intent) return "other";
-  if (intent === "buy" || intent === "rent" || intent === "lease" || intent === "pg") {
-    return "seeker";
-  }
-  if (intent === "sell" || intent === "lease_offer") return "owner";
-  return "other";
-}
-
-function intentLabel(intent?: string): string {
-  switch (intent) {
-    case "buy":
-      return "Buy";
-    case "rent":
-      return "Rent";
-    case "lease":
-      return "Lease";
-    case "pg":
-      return "PG";
-    case "sell":
-      return "Sell";
-    case "lease_offer":
-      return "Rent out";
-    default:
-      return "Enquiry";
-  }
-}
-
 export function OwnerDashboard({
   session,
   status,
   onRefreshStatus,
   onOpenVoice,
-  onOpenCall,
+  onOpenCalls,
+  onOpenProperties,
   onOpenConfig,
   onOpenSignIn,
   onOpenConnections,
 }: Props) {
   const [calls, setCalls] = useState<CallRow[]>([]);
   const [range, setRange] = useState<RangeKey>("30d");
-  const [category, setCategory] = useState<CategoryKey>("all");
-  const [loading, setLoading] = useState(false);
 
   const loadCalls = useCallback(async () => {
     if (!session) return;
-    setLoading(true);
-    try {
-      const res = await fetch("/api/calls?limit=100", {
-        headers: { Authorization: `Bearer ${session.sessionToken}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setCalls(data.calls || []);
-      }
-    } finally {
-      setLoading(false);
+    const res = await fetch("/api/calls?limit=100", {
+      headers: { Authorization: `Bearer ${session.sessionToken}` },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setCalls(data.calls || []);
     }
   }, [session]);
 
@@ -151,30 +85,28 @@ export function OwnerDashboard({
     return calls.filter((c) => new Date(c.startedAt).getTime() >= cutoff);
   }, [calls, range]);
 
-  const counts = useMemo(() => {
+  const stats = useMemo(() => {
     let seekers = 0;
     let owners = 0;
-    let other = 0;
     let callbacks = 0;
-    let costInr = 0;
     const buyBudgets: number[] = [];
     const rentBudgets: number[] = [];
     const propCounts: Record<string, number> = {};
     const areaCounts: Record<string, number> = {};
 
     for (const c of rangedCalls) {
-      costInr += c.estimatedCostInr || 0;
+      if (c.transferOutcome !== "none") callbacks++;
+      const intent = c.lead?.intent;
       if (
-        c.transferOutcome === "callback_scheduled" ||
-        c.transferOutcome === "busy_fallback" ||
-        c.transferOutcome === "transferred"
+        intent === "buy" ||
+        intent === "rent" ||
+        intent === "lease" ||
+        intent === "pg"
       ) {
-        callbacks++;
+        seekers++;
+      } else if (intent === "sell" || intent === "lease_offer") {
+        owners++;
       }
-      const cat = intentCategory(c.lead?.intent);
-      if (cat === "seeker") seekers++;
-      else if (cat === "owner") owners++;
-      else other++;
 
       if (c.lead) {
         if (c.lead.amountInr) {
@@ -197,81 +129,36 @@ export function OwnerDashboard({
 
     const topProp = Object.entries(propCounts).sort((a, b) => b[1] - a[1])[0];
     const topArea = Object.entries(areaCounts).sort((a, b) => b[1] - a[1])[0];
-    const buyRange = buyBudgets.length
-      ? `${fmtInrShort(Math.min(...buyBudgets))} – ${fmtInrShort(Math.max(...buyBudgets))}`
-      : "Nothing recorded yet";
-    const rentRange = rentBudgets.length
-      ? `${fmtInrShort(Math.min(...rentBudgets))} – ${fmtInrShort(Math.max(...rentBudgets))}`
-      : "Nothing recorded yet";
 
     return {
       total: rangedCalls.length,
       seekers,
       owners,
-      other,
       callbacks,
-      costInr,
-      buyRange,
-      rentRange,
-      topProp: topProp ? `${topProp[0]} (${topProp[1]})` : "Nothing recorded yet",
-      topArea: topArea ? `${topArea[0]} (${topArea[1]})` : "Nothing recorded yet",
+      buyRange: buyBudgets.length
+        ? `${fmtInrShort(Math.min(...buyBudgets))} – ${fmtInrShort(Math.max(...buyBudgets))}`
+        : "Nothing recorded yet",
+      rentRange: rentBudgets.length
+        ? `${fmtInrShort(Math.min(...rentBudgets))} – ${fmtInrShort(Math.max(...rentBudgets))}`
+        : "Nothing recorded yet",
+      topProp: topProp
+        ? `${topProp[0]} (${topProp[1]})`
+        : "Nothing recorded yet",
+      topArea: topArea
+        ? `${topArea[0]} (${topArea[1]})`
+        : "Nothing recorded yet",
     };
   }, [rangedCalls]);
-
-  const visibleCalls = useMemo(() => {
-    if (category === "all") return rangedCalls;
-    return rangedCalls.filter((c) => intentCategory(c.lead?.intent) === category);
-  }, [rangedCalls, category]);
-
-  function downloadCsv() {
-    const header = [
-      "When (IST)",
-      "Caller",
-      "Wants to",
-      "Property",
-      "Area",
-      "Budget",
-      "Callback",
-      "Length",
-      "Language",
-      "Summary",
-    ];
-    const rows = visibleCalls.map((c) => [
-      fmtDateIst(c.startedAt),
-      c.customer?.displayName || c.roomName,
-      intentLabel(c.lead?.intent),
-      c.lead
-        ? `${c.lead.bedrooms ? `${c.lead.bedrooms} BHK ` : ""}${c.lead.propertyType}`
-        : "—",
-      c.lead?.locality || "—",
-      c.lead?.amountInr ? fmtInrShort(c.lead.amountInr) : "—",
-      c.transferOutcome === "none" ? "No" : "Yes",
-      fmtLen(c.durationSeconds),
-      c.primaryLanguage.toUpperCase(),
-      (c.englishSummary || "").replace(/\s+/g, " "),
-    ]);
-    const csv = [header, ...rows]
-      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
-      .join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `mymane-calls-${range}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
 
   const ttsName = status?.ttsProvider || "sarvam";
 
   return (
-    <div className="canvas-wide page">
+    <div className="canvas-inner page">
       <div className="page-head">
         <div>
           <h1>Dashboard</h1>
           <p>
-            What callers to MyMane are looking for, who needs a callback, and
-            live voice status.
+            Overview of MyMane caller demand, callbacks, and live voice status.
           </p>
         </div>
         <div className="page-actions">
@@ -307,7 +194,6 @@ export function OwnerDashboard({
         </div>
       </div>
 
-      {/* Top 5 KPI tiles */}
       <div className="dash-tiles">
         <div className="dash-tile">
           <small>Voice line</small>
@@ -318,23 +204,86 @@ export function OwnerDashboard({
         </div>
         <div className="dash-tile">
           <small>Calls answered</small>
-          <strong>{session ? counts.total : "—"}</strong>
+          <strong>{session ? stats.total : "—"}</strong>
         </div>
         <div className="dash-tile">
           <small>Looking for property</small>
-          <strong>{session ? counts.seekers : "—"}</strong>
+          <strong>{session ? stats.seekers : "—"}</strong>
         </div>
         <div className="dash-tile">
           <small>Owners listing</small>
-          <strong>{session ? counts.owners : "—"}</strong>
+          <strong>{session ? stats.owners : "—"}</strong>
         </div>
         <div className="dash-tile">
           <small>Callbacks waiting</small>
-          <strong>{session ? counts.callbacks : "—"}</strong>
+          <strong>{session ? stats.callbacks : "—"}</strong>
         </div>
       </div>
 
-      {/* Quick voice & provider strip */}
+      {session ? (
+        <div className="insight-grid">
+          <div className="dash-tile">
+            <small>Buying · Budget</small>
+            <strong>{stats.buyRange}</strong>
+          </div>
+          <div className="dash-tile">
+            <small>Renting · Per month</small>
+            <strong>{stats.rentRange}</strong>
+          </div>
+          <div className="dash-tile">
+            <small>Top property type</small>
+            <strong>{stats.topProp}</strong>
+          </div>
+          <div className="dash-tile">
+            <small>Top area requested</small>
+            <strong>{stats.topArea}</strong>
+          </div>
+        </div>
+      ) : (
+        <div className="dash-row">
+          <div className="dash-row-text">
+            <b>Owner sign in</b>
+            <small>
+              Sign in to view caller demand, callback queue, and call
+              transcripts.
+            </small>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={onOpenSignIn}
+          >
+            Sign in
+          </button>
+        </div>
+      )}
+
+      <div className="dash-row">
+        <div className="dash-row-text">
+          <b>Calls &amp; transcripts</b>
+          <small>
+            Browse every call with caller name, area, budget, callback status,
+            and full transcript.
+          </small>
+        </div>
+        <div className="dash-row-actions">
+          <button type="button" className="pill-chip" onClick={onOpenCalls}>
+            <History />
+            Open calls
+            <ChevronRight />
+          </button>
+          <button
+            type="button"
+            className="pill-chip"
+            onClick={onOpenProperties}
+          >
+            <Building2 />
+            Properties
+            <ChevronRight />
+          </button>
+        </div>
+      </div>
+
       <div className="dash-row">
         <div className="dash-row-text">
           <b>Active voice stack</b>
@@ -352,11 +301,7 @@ export function OwnerDashboard({
             <Headphones />
             Sample call
           </button>
-          <button
-            type="button"
-            className="pill-chip"
-            onClick={onOpenConfig}
-          >
+          <button type="button" className="pill-chip" onClick={onOpenConfig}>
             Voice settings
             <ChevronRight />
           </button>
@@ -373,178 +318,6 @@ export function OwnerDashboard({
           </button>
         </div>
       </div>
-
-      {!session ? (
-        <div className="card">
-          <div className="empty-state">
-            <h3>Sign in to view call analytics &amp; leads</h3>
-            <p>
-              See caller budgets, top requested areas, callback queue, and full
-              transcripts.
-            </p>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={onOpenSignIn}
-            >
-              Owner sign in
-            </button>
-          </div>
-        </div>
-      ) : (
-        <>
-          {/* Demand insights */}
-          <div className="insight-grid">
-            <div className="dash-tile">
-              <small>Buying · Budget</small>
-              <strong>{counts.buyRange}</strong>
-            </div>
-            <div className="dash-tile">
-              <small>Renting · Per month</small>
-              <strong>{counts.rentRange}</strong>
-            </div>
-            <div className="dash-tile">
-              <small>Top property type</small>
-              <strong>{counts.topProp}</strong>
-            </div>
-            <div className="dash-tile">
-              <small>Top area requested</small>
-              <strong>{counts.topArea}</strong>
-            </div>
-          </div>
-
-          {/* Call analytics table */}
-          <div className="card">
-            <div className="card-head">
-              <div className="page-actions">
-                <div className="seg">
-                  {(
-                    [
-                      ["all", `All (${counts.total})`],
-                      ["seeker", `Buy or rent (${counts.seekers})`],
-                      ["owner", `List property (${counts.owners})`],
-                      ["other", `Other (${counts.other})`],
-                    ] as const
-                  ).map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      className={category === id ? "chosen" : ""}
-                      onClick={() => setCategory(id)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="page-actions">
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  disabled={loading}
-                  onClick={() => void loadCalls()}
-                >
-                  <RefreshCw />
-                  Refresh
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  style={{ height: 30, fontSize: 12 }}
-                  disabled={!visibleCalls.length}
-                  onClick={downloadCsv}
-                >
-                  <Download />
-                  CSV
-                </button>
-              </div>
-            </div>
-
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>When (IST)</th>
-                    <th>Caller</th>
-                    <th>Wants to</th>
-                    <th>Property</th>
-                    <th>Area</th>
-                    <th>Budget</th>
-                    <th>Callback</th>
-                    <th>Length</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleCalls.slice(0, 20).map((c) => {
-                    const needsCb = c.transferOutcome !== "none";
-                    return (
-                      <tr key={c.id}>
-                        <td style={{ whiteSpace: "nowrap" }}>
-                          {fmtDateIst(c.startedAt)}
-                        </td>
-                        <td>
-                          <b>{c.customer?.displayName || "Caller"}</b>
-                          {c.customer?.phoneMasked && (
-                            <div>
-                              <small>{c.customer.phoneMasked}</small>
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          <span className="ws-badge ws-badge-accent">
-                            {intentLabel(c.lead?.intent)}
-                          </span>
-                        </td>
-                        <td>
-                          {c.lead
-                            ? `${c.lead.bedrooms ? `${c.lead.bedrooms} BHK ` : ""}${c.lead.propertyType}`
-                            : "—"}
-                        </td>
-                        <td>{c.lead?.locality || "—"}</td>
-                        <td>{fmtInrShort(c.lead?.amountInr)}</td>
-                        <td>
-                          {needsCb ? (
-                            <span className="ws-badge ws-badge-good">Yes</span>
-                          ) : (
-                            <small>—</small>
-                          )}
-                        </td>
-                        <td style={{ whiteSpace: "nowrap" }}>
-                          {fmtLen(c.durationSeconds)}
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            className="btn btn-ghost"
-                            onClick={() => onOpenCall(c.id)}
-                          >
-                            Transcript
-                            <ChevronRight />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {!visibleCalls.length && (
-                    <tr>
-                      <td colSpan={9}>
-                        <div className="empty-state">
-                          <h3>No calls in this view</h3>
-                          <p>
-                            Start a live call in Voice to see caller demand and
-                            transcripts here automatically.
-                          </p>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </>
-      )}
     </div>
   );
 }

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Clock3,
-  Headphones,
-  IndianRupee,
+  ArrowLeft,
+  ChevronRight,
+  Download,
   MessageSquareText,
   RefreshCw,
   ShieldCheck,
@@ -26,6 +26,24 @@ type RecordingView = {
   playable: boolean;
 };
 
+type LeadSummary = {
+  id: string;
+  intent: string;
+  propertyType: string;
+  locality: string;
+  amountInr: number | null;
+  bedrooms: number | null;
+  rawExpression?: string;
+  status: string;
+};
+
+type CustomerSummary = {
+  id: string;
+  displayName: string;
+  phoneMasked: string;
+  preferredLanguage?: string;
+};
+
 type CallSummary = {
   id: string;
   roomName: string;
@@ -40,6 +58,8 @@ type CallSummary = {
   transferOutcome: string;
   estimatedCostInr: number;
   recording: RecordingView | null;
+  lead?: LeadSummary | null;
+  customer?: CustomerSummary | null;
 };
 
 type SpeakerTurn = {
@@ -51,37 +71,11 @@ type SpeakerTurn = {
 
 type CallDetail = CallSummary & {
   turns: SpeakerTurn[];
-  usage: {
-    stt_seconds?: number;
-    tts_chars?: number;
-    llm_input_tokens?: number;
-    llm_output_tokens?: number;
-  };
-  lead: {
-    id: string;
-    intent: string;
-    propertyType: string;
-    locality: string;
-    amountInr: number | null;
-    bedrooms: number | null;
-    status: string;
-  } | null;
-  customer: {
-    id: string;
-    displayName: string;
-    phoneMasked: string;
-    preferredLanguage: string;
-  } | null;
   task: {
     id: string;
     kind: string;
     status: string;
     summary: string;
-  } | null;
-  handledBy: {
-    id: string;
-    fullName: string;
-    role: string;
   } | null;
 };
 
@@ -95,9 +89,21 @@ export type LocalSessionItem = {
 type Props = {
   session: AuthSession | null;
   localSessions?: LocalSessionItem[];
-  initialCallId?: string;
   onOpenSignIn?: () => void;
 };
+
+type CategoryKey = "all" | "seeker" | "owner" | "other";
+
+function fmtDateIst(iso: string): string {
+  const d = new Date(iso);
+  return d.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
 
 function fmtDuration(sec: number): string {
   const s = Math.max(0, Math.round(sec));
@@ -106,43 +112,77 @@ function fmtDuration(sec: number): string {
   return `${m}:${String(rem).padStart(2, "0")}`;
 }
 
-function outcomeBadgeClass(outcome: string): string {
-  if (outcome === "transferred") return "ws-badge ws-badge-good";
-  if (outcome === "callback_scheduled" || outcome === "busy_fallback") {
-    return "ws-badge ws-badge-warn";
-  }
-  return "ws-badge";
+function fmtLen(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return m ? `${m}m ${rem}s` : `${rem}s`;
 }
 
-function outcomeLabel(outcome: string): string {
-  switch (outcome) {
-    case "transferred":
-      return "Transferred";
-    case "callback_scheduled":
-      return "Callback";
-    case "busy_fallback":
-      return "Busy fallback";
-    case "failed":
-      return "Failed";
+function fmtInrShort(val: number | null | undefined): string {
+  if (!val) return "—";
+  if (val >= 10_000_000) return `₹${(val / 10_000_000).toFixed(2)} Cr`;
+  if (val >= 100_000) return `₹${(val / 100_000).toFixed(1)} L`;
+  return `₹${val.toLocaleString("en-IN")}`;
+}
+
+function intentCategory(intent?: string): CategoryKey {
+  if (!intent) return "other";
+  if (
+    intent === "buy" ||
+    intent === "rent" ||
+    intent === "lease" ||
+    intent === "pg"
+  ) {
+    return "seeker";
+  }
+  if (intent === "sell" || intent === "lease_offer") return "owner";
+  return "other";
+}
+
+function intentLabel(intent?: string): string {
+  switch (intent) {
+    case "buy":
+      return "Buy";
+    case "rent":
+      return "Rent";
+    case "lease":
+      return "Lease";
+    case "pg":
+      return "PG";
+    case "sell":
+      return "Sell";
+    case "lease_offer":
+      return "Rent out";
     default:
-      return "Completed";
+      return "Enquiry";
+  }
+}
+
+function langName(code: string): string {
+  switch (code.toLowerCase()) {
+    case "kn":
+      return "Kannada";
+    case "mr":
+      return "Marathi";
+    case "hi":
+      return "Hindi";
+    default:
+      return "English";
   }
 }
 
 export function CallHistoryPanel({
   session,
   localSessions = [],
-  initialCallId = "",
   onOpenSignIn,
 }: Props) {
   const [calls, setCalls] = useState<CallSummary[]>([]);
-  const [selectedId, setSelectedId] = useState<string>(initialCallId);
   const [selected, setSelected] = useState<CallDetail | null>(null);
-  const [detailTab, setDetailTab] = useState<"transcript" | "summary">(
-    "transcript",
+  const [selectedLocal, setSelectedLocal] = useState<LocalSessionItem | null>(
+    null,
   );
-  const [localIdx, setLocalIdx] = useState<number>(0);
-  const [outcomeFilter, setOutcomeFilter] = useState("");
+  const [category, setCategory] = useState<CategoryKey>("all");
   const [query, setQuery] = useState("");
   const [playbackNote, setPlaybackNote] = useState("");
   const [message, setMessage] = useState("");
@@ -152,85 +192,51 @@ export function CallHistoryPanel({
   const isAdmin =
     session?.employee.role === "owner" || session?.employee.role === "manager";
 
-  const openCall = useCallback(
-    async (callId: string) => {
-      if (!session || !callId) return;
-      setSelectedId(callId);
-      setPlaybackNote("");
-      setError("");
-      try {
-        const res = await fetch(`/api/calls/${callId}`, {
-          headers: { Authorization: `Bearer ${session.sessionToken}` },
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(
-            data.detail || `Failed to load call (${res.status}).`,
-          );
-        }
-        setSelected(data.call);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load call.");
-      }
-    },
-    [session],
-  );
-
   const loadCalls = useCallback(async () => {
     if (!session) return;
     setError("");
     setBusy(true);
-    const qs = outcomeFilter
-      ? `?transfer_outcome=${encodeURIComponent(outcomeFilter)}`
-      : "";
     try {
-      const res = await fetch(`/api/calls${qs}`, {
+      const res = await fetch("/api/calls?limit=100", {
         headers: { Authorization: `Bearer ${session.sessionToken}` },
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.detail || `Failed to load calls (${res.status}).`);
       }
-      const list: CallSummary[] = data.calls ?? [];
-      setCalls(list);
-      if (list.length > 0) {
-        const keep = list.some((c) => c.id === selectedId)
-          ? selectedId
-          : list[0].id;
-        await openCall(keep);
-      } else {
-        setSelected(null);
-        setSelectedId("");
-      }
+      setCalls(data.calls ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load calls.");
     } finally {
       setBusy(false);
     }
-  }, [session, outcomeFilter, selectedId, openCall]);
+  }, [session]);
 
   useEffect(() => {
-    if (session && initialCallId && initialCallId !== selectedId) {
-      void openCall(initialCallId);
-    }
-  }, [session, initialCallId]);
+    if (session) void loadCalls();
+  }, [session, loadCalls]);
 
-  useEffect(() => {
-    if (session) {
-      void loadCalls();
+  async function openCall(callId: string) {
+    if (!session) return;
+    setPlaybackNote("");
+    setError("");
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/calls/${callId}`, {
+        headers: { Authorization: `Bearer ${session.sessionToken}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || `Failed to load call (${res.status}).`);
+      }
+      setSelected(data.call);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load call.");
+    } finally {
+      setBusy(false);
     }
-  }, [session, outcomeFilter]);
-
-  const filteredCalls = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return calls;
-    return calls.filter(
-      (c) =>
-        c.roomName.toLowerCase().includes(q) ||
-        c.englishSummary.toLowerCase().includes(q) ||
-        c.matchedPropertyIds.some((id) => id.toLowerCase().includes(q)),
-    );
-  }, [calls, query]);
+  }
 
   async function requestPlayback(callId: string) {
     if (!session) return;
@@ -283,14 +289,132 @@ export function CallHistoryPanel({
     }
   }
 
+  const counts = useMemo(() => {
+    let seekers = 0;
+    let owners = 0;
+    let other = 0;
+    for (const c of calls) {
+      const cat = intentCategory(c.lead?.intent);
+      if (cat === "seeker") seekers++;
+      else if (cat === "owner") owners++;
+      else other++;
+    }
+    return { total: calls.length, seekers, owners, other };
+  }, [calls]);
+
+  const filteredCalls = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return calls.filter((c) => {
+      if (category !== "all" && intentCategory(c.lead?.intent) !== category) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        (c.customer?.displayName || "").toLowerCase().includes(q) ||
+        (c.customer?.phoneMasked || "").toLowerCase().includes(q) ||
+        (c.lead?.locality || "").toLowerCase().includes(q) ||
+        (c.lead?.propertyType || "").toLowerCase().includes(q) ||
+        (c.englishSummary || "").toLowerCase().includes(q)
+      );
+    });
+  }, [calls, category, query]);
+
+  function downloadCsv() {
+    const header = [
+      "When (IST)",
+      "Caller",
+      "Phone",
+      "Wants to",
+      "Property",
+      "Area",
+      "Budget",
+      "Callback",
+      "Length",
+      "Language",
+      "Summary",
+    ];
+    const rows = filteredCalls.map((c) => [
+      fmtDateIst(c.startedAt),
+      c.customer?.displayName || "Caller",
+      c.customer?.phoneMasked || "—",
+      intentLabel(c.lead?.intent),
+      c.lead
+        ? `${c.lead.bedrooms ? `${c.lead.bedrooms} BHK ` : ""}${c.lead.propertyType}`
+        : "—",
+      c.lead?.locality || "—",
+      c.lead?.amountInr ? fmtInrShort(c.lead.amountInr) : "—",
+      c.transferOutcome === "none" ? "No" : "Yes",
+      fmtLen(c.durationSeconds),
+      langName(c.primaryLanguage),
+      (c.englishSummary || "").replace(/\s+/g, " "),
+    ]);
+    const csv = [header, ...rows]
+      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "mymane-calls.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // Signed-out view (local session calls only)
   if (!session) {
-    const activeLocal = localSessions[localIdx] ?? null;
+    if (selectedLocal) {
+      return (
+        <div className="canvas-inner page">
+          <div>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setSelectedLocal(null)}
+            >
+              <ArrowLeft />
+              Back to calls
+            </button>
+          </div>
+          <div className="card">
+            <div className="card-head">
+              <h3>{selectedLocal.title}</h3>
+              <small>
+                {selectedLocal.when} · {fmtLen(selectedLocal.duration)}
+              </small>
+            </div>
+            <div className="chat-scroll">
+              {selectedLocal.lines.map((line, i) => (
+                <div
+                  key={i}
+                  className={`chat-msg ${line.role === "user" ? "caller" : "agent"}`}
+                >
+                  <div className="chat-meta">
+                    <b>
+                      {line.role === "user"
+                        ? "Caller"
+                        : line.role === "trial"
+                          ? "Tool"
+                          : "Dhvani"}
+                    </b>
+                    <span>{fmtDuration(line.time)}</span>
+                  </div>
+                  <div className="chat-bubble">{line.text}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="page">
         <div className="page-head">
           <div>
-            <h1>Call history</h1>
-            <p>Sign in to view saved calls, summaries, and recordings.</p>
+            <h1>Calls</h1>
+            <p>
+              Sign in to view all saved calls, caller details, and transcripts.
+            </p>
           </div>
           {onOpenSignIn && (
             <button
@@ -298,84 +422,195 @@ export function CallHistoryPanel({
               type="button"
               onClick={onOpenSignIn}
             >
-              Sign in
+              Owner sign in
             </button>
           )}
         </div>
 
-        <div className="inbox-shell">
-          <div className="card inbox-pane">
-            <div className="card-head">
-              <h3>This session ({localSessions.length})</h3>
-            </div>
-            <div className="inbox-list">
-              {localSessions.map((entry, idx) => (
-                <button
-                  key={`${entry.title}-${entry.when}-${idx}`}
-                  type="button"
-                  className={`inbox-item ${idx === localIdx ? "selected" : ""}`}
-                  onClick={() => setLocalIdx(idx)}
-                >
-                  <div className="inbox-top">
-                    <span className="inbox-title">{entry.title}</span>
-                    <span className="ws-badge">
-                      {fmtDuration(entry.duration)}
-                    </span>
-                  </div>
-                  <div className="inbox-meta">
-                    <span>{entry.when}</span>
-                    <span>· {entry.lines.length} turns</span>
-                  </div>
-                </button>
-              ))}
-              {!localSessions.length && (
-                <div className="empty-state">
-                  <MessageSquareText />
-                  <h3>No calls yet</h3>
-                  <p>Run a call in Voice or sign in for saved history.</p>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="card detail-pane">
-            {activeLocal ? (
-              <>
-                <div className="card-head">
-                  <div>
-                    <h3>{activeLocal.title}</h3>
-                    <small>
-                      {activeLocal.when} · {fmtDuration(activeLocal.duration)}
-                    </small>
-                  </div>
-                  <span className="ws-badge">Local only</span>
-                </div>
-                <div className="chat-scroll">
-                  {activeLocal.lines.map((line, i) => (
-                    <div
-                      key={i}
-                      className={`chat-msg ${line.role === "user" ? "caller" : "agent"}`}
-                    >
-                      <div className="chat-meta">
-                        <b>
-                          {line.role === "user"
-                            ? "Caller"
-                            : line.role === "trial"
-                              ? "Tool"
-                              : "Dhvani"}
-                        </b>
-                        <span>{fmtDuration(line.time)}</span>
+        <div className="card">
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Session</th>
+                  <th>Turns</th>
+                  <th>Length</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {localSessions.map((entry, idx) => (
+                  <tr key={`${entry.title}-${entry.when}-${idx}`}>
+                    <td>{entry.when}</td>
+                    <td>
+                      <b>{entry.title}</b>
+                    </td>
+                    <td>{entry.lines.length}</td>
+                    <td>{fmtLen(entry.duration)}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => setSelectedLocal(entry)}
+                      >
+                        Transcript
+                        <ChevronRight />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {!localSessions.length && (
+                  <tr>
+                    <td colSpan={5}>
+                      <div className="empty-state">
+                        <MessageSquareText />
+                        <h3>No calls in this tab yet</h3>
+                        <p>
+                          Start a call in Voice or sign in to view saved calls.
+                        </p>
                       </div>
-                      <div className="chat-bubble">{line.text}</div>
-                    </div>
-                  ))}
-                </div>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Signed-in Level 2: Clean Call Summary + Full Transcript
+  if (selected) {
+    const needsCb = selected.transferOutcome !== "none";
+    const propText = selected.lead
+      ? `${selected.lead.bedrooms ? `${selected.lead.bedrooms} BHK ` : ""}${selected.lead.propertyType}`
+      : "—";
+
+    return (
+      <div className="canvas-inner page">
+        <div>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setSelected(null)}
+          >
+            <ArrowLeft />
+            Back to calls
+          </button>
+        </div>
+
+        <div className="page-head">
+          <div>
+            <h1>Call details</h1>
+            <p>{fmtDateIst(selected.startedAt)} IST</p>
+          </div>
+          <span className="ws-badge ws-badge-accent">
+            {langName(selected.primaryLanguage)}
+          </span>
+        </div>
+
+        {error && <div role="alert">{error}</div>}
+        {playbackNote && <div className="alert-ok">{playbackNote}</div>}
+
+        <div className="card">
+          <dl className="kv-list">
+            <dt>When</dt>
+            <dd>{fmtDateIst(selected.startedAt)} IST</dd>
+
+            <dt>Caller</dt>
+            <dd>
+              {selected.customer?.displayName || "Caller"}
+              {selected.customer?.phoneMasked
+                ? ` · ${selected.customer.phoneMasked}`
+                : ""}
+            </dd>
+
+            <dt>Length</dt>
+            <dd>{fmtLen(selected.durationSeconds)}</dd>
+
+            <dt>Wants to</dt>
+            <dd>{intentLabel(selected.lead?.intent)}</dd>
+
+            <dt>Property</dt>
+            <dd>{propText}</dd>
+
+            <dt>Area</dt>
+            <dd>{selected.lead?.locality || "—"}</dd>
+
+            <dt>Budget</dt>
+            <dd>{fmtInrShort(selected.lead?.amountInr)}</dd>
+
+            <dt>Callback needed</dt>
+            <dd>{needsCb ? "Yes" : "No"}</dd>
+
+            <dt>Language</dt>
+            <dd>{langName(selected.primaryLanguage)}</dd>
+
+            {selected.matchedPropertyIds.length > 0 && (
+              <>
+                <dt>Matched listings</dt>
+                <dd>{selected.matchedPropertyIds.join(", ")}</dd>
               </>
-            ) : (
+            )}
+
+            <dt>Summary</dt>
+            <dd>{selected.englishSummary || "—"}</dd>
+
+            {selected.recording && (
+              <>
+                <dt>Recording</dt>
+                <dd>
+                  <button
+                    className="btn btn-secondary"
+                    style={{ height: 30, fontSize: 12 }}
+                    type="button"
+                    disabled={busy || selected.recording.expired}
+                    onClick={() => void requestPlayback(selected.id)}
+                  >
+                    <ShieldCheck />
+                    {selected.recording.expired
+                      ? "Expired (90-day policy)"
+                      : "Authorize playback"}
+                  </button>
+                </dd>
+              </>
+            )}
+          </dl>
+        </div>
+
+        <div className="card">
+          <div className="card-head">
+            <h3>
+              <MessageSquareText />
+              Transcript
+              <span className="ws-badge">{selected.turns.length}</span>
+            </h3>
+          </div>
+          <div className="chat-scroll">
+            {selected.turns.map((turn, idx) => (
+              <div
+                key={idx}
+                className={`chat-msg ${turn.speaker === "caller" ? "caller" : "agent"}`}
+              >
+                <div className="chat-meta">
+                  <b>
+                    {turn.speaker === "caller"
+                      ? selected.customer?.displayName || "Caller"
+                      : turn.speaker === "staff"
+                        ? "Staff"
+                        : "Dhvani"}
+                  </b>
+                  <span>{fmtDuration(turn.timestamp_sec)}</span>
+                </div>
+                <div className="chat-bubble">{turn.text}</div>
+              </div>
+            ))}
+            {!selected.turns.length && (
               <div className="empty-state">
-                <Headphones />
-                <h3>Select a call</h3>
-                <p>Sign in to inspect saved transcripts and summaries.</p>
+                <MessageSquareText />
+                <h3>No transcript turns stored</h3>
               </div>
             )}
           </div>
@@ -384,14 +619,23 @@ export function CallHistoryPanel({
     );
   }
 
+  // Signed-in Level 1: Clean Full-Width Calls Table
   return (
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>Call history</h1>
-          <p>{calls.length} saved call(s)</p>
+          <h1>Calls</h1>
+          <p>{calls.length} recorded call(s)</p>
         </div>
         <div className="page-actions">
+          <input
+            className="ws-input"
+            style={{ width: 220 }}
+            type="search"
+            placeholder="Search caller, area, summary…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
           <button
             className="btn btn-secondary"
             type="button"
@@ -401,9 +645,18 @@ export function CallHistoryPanel({
             <RefreshCw />
             Refresh
           </button>
+          <button
+            className="btn btn-secondary"
+            type="button"
+            disabled={!filteredCalls.length}
+            onClick={downloadCsv}
+          >
+            <Download />
+            CSV
+          </button>
           {isAdmin && (
             <button
-              className="btn btn-secondary"
+              className="btn btn-ghost"
               type="button"
               disabled={busy}
               onClick={() => void runExpirySweep()}
@@ -418,242 +671,118 @@ export function CallHistoryPanel({
       {error && <div role="alert">{error}</div>}
       {message && <div className="alert-ok">{message}</div>}
 
-      <div className="inbox-shell">
-        <div className="card inbox-pane">
-          <div className="inbox-filters">
-            <input
-              className="ws-input"
-              type="search"
-              placeholder="Search calls…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <select
-              className="ws-select"
-              value={outcomeFilter}
-              onChange={(e) => setOutcomeFilter(e.target.value)}
-            >
-              <option value="">All outcomes</option>
-              <option value="transferred">Transferred</option>
-              <option value="callback_scheduled">Callback</option>
-              <option value="busy_fallback">Busy fallback</option>
-              <option value="none">Completed</option>
-            </select>
-          </div>
-
-          <div className="inbox-list">
-            {filteredCalls.map((c) => (
+      <div className="card">
+        <div className="card-head">
+          <div className="seg">
+            {(
+              [
+                ["all", `All (${counts.total})`],
+                ["seeker", `Buy or rent (${counts.seekers})`],
+                ["owner", `List property (${counts.owners})`],
+                ["other", `Other (${counts.other})`],
+              ] as const
+            ).map(([id, label]) => (
               <button
-                key={c.id}
+                key={id}
                 type="button"
-                className={`inbox-item ${c.id === selectedId ? "selected" : ""}`}
-                onClick={() => void openCall(c.id)}
+                className={category === id ? "chosen" : ""}
+                onClick={() => setCategory(id)}
               >
-                <div className="inbox-top">
-                  <span className="inbox-title">{c.roomName}</span>
-                  <span className={outcomeBadgeClass(c.transferOutcome)}>
-                    {outcomeLabel(c.transferOutcome)}
-                  </span>
-                </div>
-                <span className="inbox-preview">
-                  {c.englishSummary || "No summary recorded."}
-                </span>
-                <div className="inbox-meta">
-                  <span className="ws-badge ws-badge-accent">
-                    {c.primaryLanguage.toUpperCase()}
-                  </span>
-                  <span>{fmtDuration(c.durationSeconds)}</span>
-                  <span>· {c.turnCount} turns</span>
-                </div>
+                {label}
               </button>
             ))}
-            {!filteredCalls.length && (
-              <div className="empty-state">
-                <MessageSquareText />
-                <h3>No calls found</h3>
-                <p>Complete a call in Voice to see it listed here.</p>
-              </div>
-            )}
           </div>
         </div>
 
-        <div className="card detail-pane">
-          {selected ? (
-            <>
-              <div className="card-head">
-                <div>
-                  <h3>{selected.roomName}</h3>
-                  <small>
-                    {new Date(selected.startedAt).toLocaleString()} ·{" "}
-                    {fmtDuration(selected.durationSeconds)} · ₹
-                    {selected.estimatedCostInr.toFixed(2)}
-                  </small>
-                </div>
-                <div className="seg">
-                  <button
-                    type="button"
-                    className={detailTab === "transcript" ? "chosen" : ""}
-                    onClick={() => setDetailTab("transcript")}
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>When (IST)</th>
+                <th>Caller</th>
+                <th>Wants to</th>
+                <th>Property</th>
+                <th>Area</th>
+                <th>Budget</th>
+                <th>Callback</th>
+                <th>Length</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {filteredCalls.map((c) => {
+                const needsCb = c.transferOutcome !== "none";
+                return (
+                  <tr
+                    key={c.id}
+                    style={{ cursor: "pointer" }}
+                    onClick={() => void openCall(c.id)}
                   >
-                    Transcript
-                  </button>
-                  <button
-                    type="button"
-                    className={detailTab === "summary" ? "chosen" : ""}
-                    onClick={() => setDetailTab("summary")}
-                  >
-                    Summary &amp; Audio
-                  </button>
-                </div>
-              </div>
-
-              {detailTab === "transcript" ? (
-                <div className="chat-scroll">
-                  {selected.turns.map((turn, idx) => (
-                    <div
-                      key={idx}
-                      className={`chat-msg ${turn.speaker === "caller" ? "caller" : "agent"}`}
-                    >
-                      <div className="chat-meta">
-                        <b>
-                          {turn.speaker === "caller"
-                            ? "Caller"
-                            : turn.speaker === "staff"
-                              ? "Staff"
-                              : "Dhvani"}
-                        </b>
-                        <span>{fmtDuration(turn.timestamp_sec)}</span>
-                      </div>
-                      <div className="chat-bubble">{turn.text}</div>
-                    </div>
-                  ))}
-                  {!selected.turns.length && (
+                    <td style={{ whiteSpace: "nowrap" }}>
+                      {fmtDateIst(c.startedAt)}
+                    </td>
+                    <td>
+                      <b>{c.customer?.displayName || "Caller"}</b>
+                      {c.customer?.phoneMasked && (
+                        <div>
+                          <small>{c.customer.phoneMasked}</small>
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <span className="ws-badge ws-badge-accent">
+                        {intentLabel(c.lead?.intent)}
+                      </span>
+                    </td>
+                    <td>
+                      {c.lead
+                        ? `${c.lead.bedrooms ? `${c.lead.bedrooms} BHK ` : ""}${c.lead.propertyType}`
+                        : "—"}
+                    </td>
+                    <td>{c.lead?.locality || "—"}</td>
+                    <td>{fmtInrShort(c.lead?.amountInr)}</td>
+                    <td>
+                      {needsCb ? (
+                        <span className="ws-badge ws-badge-good">Yes</span>
+                      ) : (
+                        <small>—</small>
+                      )}
+                    </td>
+                    <td style={{ whiteSpace: "nowrap" }}>
+                      {fmtLen(c.durationSeconds)}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void openCall(c.id);
+                        }}
+                      >
+                        Transcript
+                        <ChevronRight />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!filteredCalls.length && (
+                <tr>
+                  <td colSpan={9}>
                     <div className="empty-state">
                       <MessageSquareText />
-                      <h3>No transcript stored</h3>
+                      <h3>No calls match</h3>
+                      <p>
+                        Start a live call in Voice to see caller details and
+                        transcripts here automatically.
+                      </p>
                     </div>
-                  )}
-                </div>
-              ) : (
-                <div className="summary-grid">
-                  <div className="info-box full">
-                    <h4>English summary</h4>
-                    <p>{selected.englishSummary || "—"}</p>
-                  </div>
-
-                  <div className="info-box">
-                    <h4>Call details</h4>
-                    <div className="inbox-meta">
-                      <span className="ws-badge ws-badge-accent">
-                        {selected.primaryLanguage.toUpperCase()}
-                      </span>
-                      <span className={outcomeBadgeClass(selected.transferOutcome)}>
-                        {outcomeLabel(selected.transferOutcome)}
-                      </span>
-                      <span className="ws-badge">
-                        <Clock3 />
-                        {fmtDuration(selected.durationSeconds)}
-                      </span>
-                      <span className="ws-badge">
-                        <IndianRupee />
-                        {selected.estimatedCostInr.toFixed(2)}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="info-box">
-                    <h4>Matched listings</h4>
-                    {selected.matchedPropertyIds.length ? (
-                      <div className="form-actions">
-                        {selected.matchedPropertyIds.map((ref) => (
-                          <span key={ref} className="ws-badge ws-badge-accent">
-                            {ref}
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <small>None matched</small>
-                    )}
-                  </div>
-
-                  {selected.lead && (
-                    <div className="info-box">
-                      <h4>Captured lead</h4>
-                      <b>
-                        {selected.lead.intent.toUpperCase()} ·{" "}
-                        {selected.lead.propertyType}
-                      </b>
-                      <small>
-                        {selected.lead.locality || "Belagavi"}
-                        {selected.lead.bedrooms
-                          ? ` · ${selected.lead.bedrooms} BHK`
-                          : ""}
-                        {selected.lead.amountInr
-                          ? ` · ₹${selected.lead.amountInr.toLocaleString("en-IN")}`
-                          : ""}
-                      </small>
-                    </div>
-                  )}
-
-                  {selected.task && (
-                    <div className="info-box">
-                      <h4>Follow-up task</h4>
-                      <div className="form-actions">
-                        <span className="ws-badge ws-badge-warn">
-                          {selected.task.kind}
-                        </span>
-                        <span className="ws-badge">{selected.task.status}</span>
-                      </div>
-                      <p>{selected.task.summary}</p>
-                    </div>
-                  )}
-
-                  <div className="info-box full">
-                    <h4>Private recording</h4>
-                    {playbackNote && (
-                      <div className="alert-ok">{playbackNote}</div>
-                    )}
-                    {selected.recording ? (
-                      <div className="page-head">
-                        <div>
-                          <p>
-                            {selected.recording.expired
-                              ? "Expired / purged (90-day policy)"
-                              : selected.recording.playable
-                                ? "Encrypted in private storage"
-                                : selected.recording.captureStatus}
-                          </p>
-                          <small>
-                            Expires{" "}
-                            {new Date(
-                              selected.recording.expiresAt,
-                            ).toLocaleDateString()}
-                          </small>
-                        </div>
-                        <button
-                          className="btn btn-secondary"
-                          type="button"
-                          disabled={busy || selected.recording.expired}
-                          onClick={() => void requestPlayback(selected.id)}
-                        >
-                          <ShieldCheck />
-                          Authorize playback
-                        </button>
-                      </div>
-                    ) : (
-                      <small>No recording attached.</small>
-                    )}
-                  </div>
-                </div>
+                  </td>
+                </tr>
               )}
-            </>
-          ) : (
-            <div className="empty-state">
-              <Headphones />
-              <h3>Select a call</h3>
-              <p>Pick a call on the left to read its transcript or summary.</p>
-            </div>
-          )}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>

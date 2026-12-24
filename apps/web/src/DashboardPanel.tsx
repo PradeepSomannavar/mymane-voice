@@ -1,10 +1,6 @@
 import { useState } from "react";
 import { LogOut, Shield } from "lucide-react";
-import {
-  loginWithPassword,
-  logoutAllDevices,
-  type AuthSession,
-} from "./auth";
+import { loginWithPassword, logoutAllDevices, type AuthSession } from "./auth";
 
 type Props = {
   session: AuthSession | null;

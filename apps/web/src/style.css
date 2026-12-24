@@ -1,7 +1,12 @@
 @import "tailwindcss";
 
 :root {
-  font-family: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family:
+    "Geist Variable",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
   color-scheme: light;
   --bg: light-dark(#ffffff, #0a0a0c);
   --rail: light-dark(#f7f7f8, #111114);
@@ -162,7 +167,9 @@ h3 {
   font-weight: 500;
   cursor: pointer;
   text-align: left;
-  transition: background 0.12s, color 0.12s;
+  transition:
+    background 0.12s,
+    color 0.12s;
 }
 
 .rail-btn:hover {
@@ -363,7 +370,9 @@ h3 {
   cursor: pointer;
   border: 1px solid transparent;
   white-space: nowrap;
-  transition: background 0.12s, opacity 0.12s;
+  transition:
+    background 0.12s,
+    opacity 0.12s;
 }
 
 .btn:disabled {
