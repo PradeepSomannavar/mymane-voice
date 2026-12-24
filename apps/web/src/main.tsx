@@ -60,6 +60,14 @@ import "@fontsource-variable/geist";
 import "./style.css";
 
 const themes = ["Light", "Dark", "System"];
+type ActiveView = "playground" | "calls" | "properties" | "config" | "account";
+const VIEW_TITLES: Record<ActiveView, string> = {
+  playground: "Voice playground",
+  calls: "Call history",
+  properties: "Properties & docs",
+  config: "AI config & leads",
+  account: "Team & account",
+};
 type HistoryEntry = {
   title: string;
   when: string;
@@ -86,6 +94,7 @@ function App() {
     resolveEmployeeTheme(null, localStorage.getItem("trial-theme")),
   );
   const [authSession, setAuthSession] = useState<AuthSession | null>(null);
+  const [activeView, setActiveView] = useState<ActiveView>("playground");
   const [compact, toggle] = useState(false);
   const [live, setLive] = useState(false);
   const [status, setStatus] = useState<Status>();
@@ -101,7 +110,6 @@ function App() {
     [level, signal] = useState(0);
   const [lines, update] = useState<Line[]>([]);
   const [history, save] = useState<HistoryEntry[]>([]);
-  const [archive, view] = useState<HistoryEntry>();
   const [usage, meter] = useState<Usage>(),
     [ttft, first] = useState<number>(),
     [latency, speed] = useState<number>();
@@ -317,30 +325,32 @@ function App() {
     pause(!paused);
   }
   function transcript(items: Line[]) {
-    return items.map((line, i) =>
-      line.role === "trial" ? (
-        <div className="line" key={i}>
-          <span className="face">
-            <Activity />
-          </span>
-          <div>
-            <b>Simulation</b>
-            <time>{clock(line.time)}</time>
-            <p>{line.text}</p>
+    return (
+      <div
+        className="chat-pane"
+        style={{ maxHeight: "none", padding: "14px 16px" }}
+      >
+        {items.map((line, i) => (
+          <div
+            key={i}
+            className={`chat-msg ${line.role === "user" ? "caller" : "agent"}`}
+          >
+            <div className="chat-meta">
+              <b>
+                {line.role === "user"
+                  ? live
+                    ? "You"
+                    : "Caller"
+                  : line.role === "trial"
+                    ? "Tool"
+                    : "Dhvani"}
+              </b>
+              <span>{clock(line.time)}</span>
+            </div>
+            <div className="chat-bubble">{line.text}</div>
           </div>
-        </div>
-      ) : (
-        <div className="line" key={i}>
-          <span className={"face " + line.role}>
-            {line.role === "user" ? <Headphones /> : <AudioLines />}
-          </span>
-          <div>
-            <b>{line.role === "user" ? (live ? "You" : "Caller") : "Dhvani"}</b>
-            <time>{clock(line.time)}</time>
-            <p>{line.text}</p>
-          </div>
-        </div>
-      ),
+        ))}
+      </div>
     );
   }
   const ms = (n?: number) => (n == null ? "—" : Math.round(n * 1000) + " ms");
@@ -349,11 +359,13 @@ function App() {
       ? "₹" + cost(usage, elapsed, status.rates).toFixed(3)
       : "—"
     : "₹0.00";
-  const nav = [
-    ["Playground", AudioLines],
-    ["Scenarios", Layers3],
-    ["Session history", History],
-  ] as const;
+  const workspaceNav: Array<[ActiveView, string, typeof AudioLines]> = [
+    ["playground", "Voice playground", AudioLines],
+    ["calls", "Call history", History],
+    ["properties", "Properties & docs", FileText],
+    ["config", "AI config & leads", SlidersHorizontal],
+    ["account", authSession ? "Team & account" : "Employee sign in", Settings2],
+  ];
   return (
     <div className={"shell " + (compact ? "compact" : "")}>
       <aside>
@@ -373,17 +385,14 @@ function App() {
           <small>Voice</small>
         </div>
         <label className="group">Workspace</label>
-        {nav.map(([name, Icon], i) => (
+        {workspaceNav.map(([id, name, Icon]) => (
           <button
-            key={name}
+            key={id}
             title={name}
-            className={i === 0 ? "active" : ""}
+            className={activeView === id ? "active" : ""}
             onClick={() => {
-              if (i === 0) window.scrollTo({ top: 0, behavior: "smooth" });
-              else {
-                view(undefined);
-                setPanel(name);
-              }
+              setActiveView(id);
+              window.scrollTo({ top: 0, behavior: "smooth" });
             }}
           >
             <Icon />
@@ -391,6 +400,11 @@ function App() {
           </button>
         ))}
         <div className="grow" />
+        <label className="group">Tools</label>
+        <button title="Scenarios" onClick={() => setPanel("Scenarios")}>
+          <Layers3 />
+          <span>Sample scenarios</span>
+        </button>
         <button
           title="Connections"
           onClick={() => {
@@ -418,25 +432,6 @@ function App() {
             </small>
           </span>
         </div>
-        <button
-          title="Properties & Knowledge"
-          onClick={() => setPanel("Properties")}
-        >
-          <FileText />
-          <span>Properties & docs</span>
-        </button>
-        <button title="AI Config & Leads" onClick={() => setPanel("AI config")}>
-          <SlidersHorizontal />
-          <span>AI config & leads</span>
-        </button>
-        <button title="Call History" onClick={() => setPanel("Call history")}>
-          <History />
-          <span>Call history</span>
-        </button>
-        <button title="Team & Account" onClick={() => setPanel("Account")}>
-          <Settings2 />
-          <span>{authSession ? "Team & account" : "Employee sign in"}</span>
-        </button>
       </aside>
       <main>
         <header>
@@ -449,15 +444,12 @@ function App() {
           </button>
           <span className="crumb">Workspace</span>
           <ChevronRight className="crumb" />
-          <b>Playground</b>
+          <b>{VIEW_TITLES[activeView]}</b>
           <div className="grow" />
           <button
             className="mobile"
-            title="Session history"
-            onClick={() => {
-              view(undefined);
-              setPanel("Session history");
-            }}
+            title="Call history"
+            onClick={() => setActiveView("calls")}
           >
             <History />
           </button>
@@ -486,262 +478,313 @@ function App() {
           </button>
         </header>
         <section className="wrap">
-          <div className="heading">
-            <div>
-              <h1>Voice playground</h1>
-              <p>
-                Test your receptionist and review each turn of the conversation.
-              </p>
-            </div>
-            <div className="seg">
-              {["Sample call", "Live mic"].map((text, i) => (
-                <button
-                  key={text}
-                  disabled={running}
-                  className={live === !!i ? "chosen" : ""}
-                  onClick={() => {
-                    if (live !== !!i) {
-                      reset();
-                      setLive(!!i);
-                      refresh();
-                    }
-                  }}
-                >
-                  {i ? <Mic /> : <Headphones />}
-                  {text}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="gridbox">
-            <div className="column">
-              <article className="stage">
-                <div className="topline">
-                  <span className="pill">
-                    <i className={running && !paused ? "online" : ""} />
-                    {paused ? "Paused" : ready}
-                  </span>
-                  <time>
-                    <Timer />
-                    {clock(elapsed)}
-                  </time>
+          {activeView === "calls" && (
+            <CallHistoryPanel
+              session={authSession}
+              localSessions={history}
+              onOpenSignIn={() => setActiveView("account")}
+            />
+          )}
+          {activeView === "properties" && (
+            <PropertiesPanel
+              session={authSession}
+              onOpenSignIn={() => setActiveView("account")}
+            />
+          )}
+          {activeView === "config" && (
+            <AgentConfigPanel
+              session={authSession}
+              onOpenSignIn={() => setActiveView("account")}
+            />
+          )}
+          {activeView === "account" && (
+            <DashboardPanel
+              session={authSession}
+              onSignedIn={(next) => {
+                setAuthSession(next);
+                setTheme(resolveEmployeeTheme(next.employee, "Light"));
+              }}
+              onSignedOut={() => {
+                setAuthSession(null);
+                setTheme(
+                  resolveEmployeeTheme(
+                    null,
+                    localStorage.getItem("trial-theme"),
+                  ),
+                );
+              }}
+            />
+          )}
+          {activeView === "playground" && (
+            <>
+              <div className="heading">
+                <div>
+                  <h1>Voice playground</h1>
+                  <p>
+                    Test your receptionist and review each turn of the
+                    conversation.
+                  </p>
                 </div>
-                <Orb active={running && !paused} level={level} />
-                <h2>Dhvani</h2>
-                <p role="status">
-                  {live &&
-                  running &&
-                  !mute &&
-                  speechStart != null &&
-                  elapsed - speechStart >= 10
-                    ? "Continuous speech detected. Pause or mute your mic briefly."
-                    : "MyMane AI receptionist"}
-                </p>
-                <div className="controls">
-                  {running && (
+                <div className="seg">
+                  {["Sample call", "Live mic"].map((text, i) => (
                     <button
-                      title={mute ? "Unmute" : "Mute"}
-                      className="secondary"
-                      disabled={live && phase !== "Connected"}
-                      onClick={silence}
+                      key={text}
+                      disabled={running}
+                      className={live === !!i ? "chosen" : ""}
+                      onClick={() => {
+                        if (live !== !!i) {
+                          reset();
+                          setLive(!!i);
+                          refresh();
+                        }
+                      }}
                     >
-                      {live ? (
-                        mute ? (
-                          <MicOff />
-                        ) : (
-                          <Mic />
-                        )
-                      ) : mute ? (
-                        <VolumeX />
-                      ) : (
-                        <Volume2 />
-                      )}
+                      {i ? <Mic /> : <Headphones />}
+                      {text}
                     </button>
-                  )}
-                  {!running ? (
-                    <button className="primary" onClick={start}>
-                      {live ? (
-                        canLive ? (
-                          <Phone />
-                        ) : (
-                          <Settings2 />
-                        )
-                      ) : (
-                        <Play fill="currentColor" />
-                      )}
-                      {live
-                        ? canLive
-                          ? "Start live call"
-                          : "Set up live mic"
-                        : phase === "Ended"
-                          ? "Replay sample"
-                          : "Play sample call"}
-                    </button>
-                  ) : (
-                    <>
-                      {!live && (
-                        <button className="primary" onClick={togglePause}>
-                          {paused ? <Play /> : <Pause />}
-                          {paused ? "Resume" : "Pause"}
+                  ))}
+                </div>
+              </div>
+              <div className="gridbox">
+                <div className="column">
+                  <article className="stage">
+                    <div className="topline">
+                      <span className="pill">
+                        <i className={running && !paused ? "online" : ""} />
+                        {paused ? "Paused" : ready}
+                      </span>
+                      <time>
+                        <Timer />
+                        {clock(elapsed)}
+                      </time>
+                    </div>
+                    <Orb active={running && !paused} level={level} />
+                    <h2>Dhvani</h2>
+                    <p role="status">
+                      {live &&
+                      running &&
+                      !mute &&
+                      speechStart != null &&
+                      elapsed - speechStart >= 10
+                        ? "Continuous speech detected. Pause or mute your mic briefly."
+                        : "MyMane AI receptionist"}
+                    </p>
+                    <div className="controls">
+                      {running && (
+                        <button
+                          title={mute ? "Unmute" : "Mute"}
+                          className="secondary"
+                          disabled={live && phase !== "Connected"}
+                          onClick={silence}
+                        >
+                          {live ? (
+                            mute ? (
+                              <MicOff />
+                            ) : (
+                              <Mic />
+                            )
+                          ) : mute ? (
+                            <VolumeX />
+                          ) : (
+                            <Volume2 />
+                          )}
                         </button>
                       )}
-                      <button className="danger" onClick={() => stop()}>
-                        <PhoneOff />
-                        End call
-                      </button>
-                    </>
-                  )}
-                </div>
-                <small>
-                  {live
-                    ? "Synthetic enquiries only · 5 minute limit"
-                    : "Scripted audio · No microphone required"}
-                </small>
-              </article>
-              {notice && <div role="alert">{notice}</div>}
-              <article className="transcript">
-                <div className="bar">
-                  <MessageSquareText />
-                  <h3>Transcript</h3>
-                  <span className="count">{lines.length}</span>
-                  <div className="grow" />
-                  <button
-                    className="copy"
-                    disabled={!lines.length}
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(
-                          lines
-                            .map(
-                              (x) =>
-                                clock(x.time) + " " + x.role + ": " + x.text,
+                      {!running ? (
+                        <button className="primary" onClick={start}>
+                          {live ? (
+                            canLive ? (
+                              <Phone />
+                            ) : (
+                              <Settings2 />
                             )
-                            .join("\n"),
-                        );
-                        copy(true);
-                        setTimeout(() => copy(false), 1600);
-                      } catch {
-                        warn(
-                          "Clipboard blocked. Select transcript text to copy.",
-                        );
-                      }
-                    }}
+                          ) : (
+                            <Play fill="currentColor" />
+                          )}
+                          {live
+                            ? canLive
+                              ? "Start live call"
+                              : "Set up live mic"
+                            : phase === "Ended"
+                              ? "Replay sample"
+                              : "Play sample call"}
+                        </button>
+                      ) : (
+                        <>
+                          {!live && (
+                            <button className="primary" onClick={togglePause}>
+                              {paused ? <Play /> : <Pause />}
+                              {paused ? "Resume" : "Pause"}
+                            </button>
+                          )}
+                          <button className="danger" onClick={() => stop()}>
+                            <PhoneOff />
+                            End call
+                          </button>
+                        </>
+                      )}
+                    </div>
+                    <small>
+                      {live
+                        ? "Synthetic enquiries only · 5 minute limit"
+                        : "Scripted audio · No microphone required"}
+                    </small>
+                  </article>
+                  {notice && <div role="alert">{notice}</div>}
+                  <article className="transcript">
+                    <div className="bar">
+                      <MessageSquareText />
+                      <h3>Transcript</h3>
+                      <span className="count">{lines.length}</span>
+                      <div className="grow" />
+                      <button
+                        className="copy"
+                        disabled={!lines.length}
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(
+                              lines
+                                .map(
+                                  (x) =>
+                                    clock(x.time) +
+                                    " " +
+                                    x.role +
+                                    ": " +
+                                    x.text,
+                                )
+                                .join("\n"),
+                            );
+                            copy(true);
+                            setTimeout(() => copy(false), 1600);
+                          } catch {
+                            warn(
+                              "Clipboard blocked. Select transcript text to copy.",
+                            );
+                          }
+                        }}
+                      >
+                        {copied ? <Check /> : <Copy />}
+                        {copied ? "Copied" : "Copy"}
+                      </button>
+                    </div>
+                    <div ref={list} className="scroll" aria-live="polite">
+                      {lines.length ? (
+                        transcript(lines)
+                      ) : (
+                        <div className="empty">
+                          <FileText />
+                          <p>
+                            {live
+                              ? "Speak to Dhvani to start the transcript."
+                              : "Play a sample call to see the transcript."}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                </div>
+                <div className="column">
+                  <article>
+                    <div className="bar">
+                      <SlidersHorizontal />
+                      <h3>Test setup</h3>
+                    </div>
+                    <div className="pad">
+                      {!live && (
+                        <>
+                          <label>Scenario</label>
+                          <button
+                            className="field"
+                            disabled={running}
+                            onClick={() => setPanel("Scenarios")}
+                          >
+                            <Phone />
+                            {scenario.name}
+                            <ChevronDown />
+                          </button>
+                        </>
+                      )}
+                      <div className="row">
+                        <Globe2 />
+                        Language<b>{live ? "Auto-detect" : scenario.lang}</b>
+                      </div>
+                      <div className="row">
+                        <Volume2 />
+                        Voice<b>{live ? "Sarvam" : "Browser voice"}</b>
+                      </div>
+                      <div className="row">
+                        <Radio />
+                        Model
+                        <b>
+                          {live ? status?.model || "Unavailable" : "Scripted"}
+                        </b>
+                      </div>
+                      {live && (
+                        <div className="row">
+                          <Mic />
+                          Isolation
+                          <b>
+                            {isolation
+                              ? isolation.bypassed
+                                ? `Bypassed (${isolation.mode})`
+                                : isolation.active
+                                  ? `${isolation.mode} · active`
+                                  : "Off"
+                              : status?.voiceIsolator
+                                ? status.voiceIsolator.mode === "off"
+                                  ? "Off"
+                                  : status.voiceIsolator.ready
+                                    ? `${status.voiceIsolator.mode} · ready`
+                                    : `${status.voiceIsolator.mode} · missing model`
+                                : "Unavailable"}
+                          </b>
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                  <article>
+                    <div className="bar">
+                      <Activity />
+                      <h3>Session metrics</h3>
+                    </div>
+                    <div className="pad stats">
+                      <div className="row">
+                        <Clock3 />
+                        Duration<b>{clock(elapsed)}</b>
+                      </div>
+                      <div className="row">
+                        <Zap />
+                        Response time<b>{ms(latency)}</b>
+                      </div>
+                      <div className="row">
+                        <Timer />
+                        First token<b>{ms(ttft)}</b>
+                      </div>
+                      <div className="row">
+                        <IndianRupee />
+                        Estimated cost<b>{price}</b>
+                      </div>
+                    </div>
+                    <div className="note">
+                      {live
+                        ? status?.rates
+                          ? "Based on reported usage and your configured rates."
+                          : "Add provider rates in .env to estimate costs."
+                        : "Latency is measured in live mic mode."}
+                    </div>
+                  </article>
+                  <button
+                    className="guide"
+                    onClick={() => setPanel("Quick guide")}
                   >
-                    {copied ? <Check /> : <Copy />}
-                    {copied ? "Copied" : "Copy"}
+                    <CircleHelp />
+                    Playground guide
+                    <ChevronRight />
                   </button>
                 </div>
-                <div ref={list} className="scroll" aria-live="polite">
-                  {lines.length ? (
-                    transcript(lines)
-                  ) : (
-                    <div className="empty">
-                      <FileText />
-                      <p>
-                        {live
-                          ? "Speak to Dhvani to start the transcript."
-                          : "Play a sample call to see the transcript."}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </article>
-            </div>
-            <div className="column">
-              <article>
-                <div className="bar">
-                  <SlidersHorizontal />
-                  <h3>Test setup</h3>
-                </div>
-                <div className="pad">
-                  {!live && (
-                    <>
-                      <label>Scenario</label>
-                      <button
-                        className="field"
-                        disabled={running}
-                        onClick={() => setPanel("Scenarios")}
-                      >
-                        <Phone />
-                        {scenario.name}
-                        <ChevronDown />
-                      </button>
-                    </>
-                  )}
-                  <div className="row">
-                    <Globe2 />
-                    Language<b>{live ? "Auto-detect" : scenario.lang}</b>
-                  </div>
-                  <div className="row">
-                    <Volume2 />
-                    Voice<b>{live ? "Sarvam" : "Browser voice"}</b>
-                  </div>
-                  <div className="row">
-                    <Radio />
-                    Model
-                    <b>{live ? status?.model || "Unavailable" : "Scripted"}</b>
-                  </div>
-                  {live && (
-                    <div className="row">
-                      <Mic />
-                      Isolation
-                      <b>
-                        {isolation
-                          ? isolation.bypassed
-                            ? `Bypassed (${isolation.mode})`
-                            : isolation.active
-                              ? `${isolation.mode} · active`
-                              : "Off"
-                          : status?.voiceIsolator
-                            ? status.voiceIsolator.mode === "off"
-                              ? "Off"
-                              : status.voiceIsolator.ready
-                                ? `${status.voiceIsolator.mode} · ready`
-                                : `${status.voiceIsolator.mode} · missing model`
-                            : "Unavailable"}
-                      </b>
-                    </div>
-                  )}
-                </div>
-              </article>
-              <article>
-                <div className="bar">
-                  <Activity />
-                  <h3>Session metrics</h3>
-                </div>
-                <div className="pad stats">
-                  <div className="row">
-                    <Clock3 />
-                    Duration<b>{clock(elapsed)}</b>
-                  </div>
-                  <div className="row">
-                    <Zap />
-                    Response time<b>{ms(latency)}</b>
-                  </div>
-                  <div className="row">
-                    <Timer />
-                    First token<b>{ms(ttft)}</b>
-                  </div>
-                  <div className="row">
-                    <IndianRupee />
-                    Estimated cost<b>{price}</b>
-                  </div>
-                </div>
-                <div className="note">
-                  {live
-                    ? status?.rates
-                      ? "Based on reported usage and your configured rates."
-                      : "Add provider rates in .env to estimate costs."
-                    : "Latency is measured in live mic mode."}
-                </div>
-              </article>
-              <button className="guide" onClick={() => setPanel("Quick guide")}>
-                <CircleHelp />
-                Playground guide
-                <ChevronRight />
-              </button>
-            </div>
-          </div>
+              </div>
+            </>
+          )}
         </section>
       </main>
       <dialog
@@ -778,33 +821,6 @@ function App() {
                   {theme === t && <Check />}
                 </button>
               ))}
-            {panel === "Properties" && (
-              <PropertiesPanel session={authSession} />
-            )}
-            {panel === "AI config" && (
-              <AgentConfigPanel session={authSession} />
-            )}
-            {panel === "Call history" && (
-              <CallHistoryPanel session={authSession} />
-            )}
-            {panel === "Account" && (
-              <DashboardPanel
-                session={authSession}
-                onSignedIn={(next) => {
-                  setAuthSession(next);
-                  setTheme(resolveEmployeeTheme(next.employee, "Light"));
-                }}
-                onSignedOut={() => {
-                  setAuthSession(null);
-                  setTheme(
-                    resolveEmployeeTheme(
-                      null,
-                      localStorage.getItem("trial-theme"),
-                    ),
-                  );
-                }}
-              />
-            )}
             {panel === "Scenarios" && (
               <>
                 {running && <p>End this call before switching scenarios.</p>}
@@ -824,32 +840,6 @@ function App() {
                 ))}
               </>
             )}
-            {panel === "Session history" &&
-              (archive ? (
-                <>
-                  <button onClick={() => view(undefined)}>
-                    ← All sessions
-                  </button>
-                  {transcript(archive.lines)}
-                </>
-              ) : (
-                <>
-                  <p>
-                    Last 10 completed sessions in this tab. Refresh to clear.
-                  </p>
-                  {history.map((entry, i) => (
-                    <button
-                      key={i}
-                      className="option"
-                      onClick={() => view(entry)}
-                    >
-                      {entry.title} · {entry.when} · {clock(entry.duration)}
-                      <ChevronRight />
-                    </button>
-                  ))}
-                  {!history.length && <p>No completed sessions yet.</p>}
-                </>
-              ))}
             {panel === "Connections" && (
               <>
                 {status?.local && (
