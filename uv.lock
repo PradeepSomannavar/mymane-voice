@@ -674,6 +674,9 @@ wheels = [
 codecs = [
     { name = "numpy" },
 ]
+elevenlabs = [
+    { name = "livekit-plugins-elevenlabs" },
+]
 images = [
     { name = "pillow" },
 ]
@@ -727,6 +730,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/a3/cd/e49a71d354572b5c26fac83118e212aa4bc76aded3413e2f3698d067bc31/livekit_local_inference-0.3.2-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:55f3210584debeaac34408ecc93d60ab08f5f23cc549df7fb57178a4f4af2e79", size = 94277124, upload-time = "2026-11-17T06:49:09.463Z" },
     { url = "https://files.pythonhosted.org/packages/ae/90/20a277127553df2317d280a2899d2868e34753f362f12b41d17d6732b393/livekit_local_inference-0.3.2-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:fbb68e849ee8f23e13e3f4693490c7d69a3f2d7e9cd2bb7a8d45485572c57387", size = 94343036, upload-time = "2026-11-17T06:49:18.138Z" },
     { url = "https://files.pythonhosted.org/packages/72/5e/fd51c860c4323a45e4ff4a862378cff074b26efe26466ce77b4003deb73d/livekit_local_inference-0.3.2-cp312-cp312-win_amd64.whl", hash = "sha256:d2a170fc408c450061d1f1097b28a87cb4577f25847a72a12fd06bf27bfc84bb", size = 94533612, upload-time = "2026-11-17T06:49:26.98Z" },
+]
+
+[[package]]
+name = "livekit-plugins-elevenlabs"
+version = "1.9.6"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "livekit-agents", extra = ["codecs"] },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/bb/0e/16916e4825981fc169be889e23af1ee5c7676d4c0bfe707348004594bda5/livekit_plugins_elevenlabs-1.9.6.tar.gz", hash = "sha256:465134c0a52fe4d600302a242fdaaf51b98c8e4f28bb890849ec70294317d7f4", size = 33850, upload-time = "2026-12-18T19:37:54.304Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/29/57/55565cce5865657f5f03b39eb77407ccd9bc841653348ec8be7cf76d8b4f/livekit_plugins_elevenlabs-1.9.6-py3-none-any.whl", hash = "sha256:ce1d427192af7f509d0627d01efd4ca75b6fe4f659b4c783a4003fe90c71b573", size = 36735, upload-time = "2026-12-18T19:37:53.204Z" },
 ]
 
 [[package]]
@@ -877,7 +892,7 @@ dependencies = [
     { name = "alembic" },
     { name = "argon2-cffi" },
     { name = "fastapi" },
-    { name = "livekit-agents", extra = ["openai", "sarvam", "silero"] },
+    { name = "livekit-agents", extra = ["elevenlabs", "openai", "sarvam", "silero"] },
     { name = "livekit-api" },
     { name = "numpy" },
     { name = "onnxruntime" },
@@ -902,7 +917,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.14,<2" },
     { name = "argon2-cffi", specifier = ">=23.1,<26" },
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "livekit-agents", extras = ["openai", "sarvam", "silero"], specifier = ">=1.5,<2" },
+    { name = "livekit-agents", extras = ["elevenlabs", "openai", "sarvam", "silero"], specifier = ">=1.5,<2" },
     { name = "livekit-api", specifier = ">=1" },
     { name = "numpy", specifier = ">=2,<3" },
     { name = "onnxruntime", specifier = ">=1.19,<2" },

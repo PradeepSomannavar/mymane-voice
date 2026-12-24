@@ -10,7 +10,12 @@ type ConfigRevision = {
   greeting: string;
   fallbackLanguage: "kn" | "en" | "hi" | "mr";
   officeVolume: number;
-  voiceModel: "bulbul:v3" | "bulbul:v4-flash";
+  voiceModel:
+    | "bulbul:v3"
+    | "bulbul:v4-flash"
+    | "eleven_v3"
+    | "eleven_flash_v2_5"
+    | "eleven_multilingual_v2";
   voiceSpeaker: string;
   voicePace: number;
   kannadaStyle: string;
@@ -44,6 +49,9 @@ export function AgentConfigPanel({
   const [fallbackLanguage, setFallbackLanguage] =
     useState<ConfigRevision["fallbackLanguage"]>("kn");
   const [officeVolume, setOfficeVolume] = useState(0.06);
+  const [voiceModel, setVoiceModel] =
+    useState<ConfigRevision["voiceModel"]>("bulbul:v4-flash");
+  const [voiceSpeaker, setVoiceSpeaker] = useState("chaitra_kn_conversation");
   const [statusMsg, setStatusMsg] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -67,6 +75,8 @@ export function AgentConfigPanel({
         setGreeting(data.active.greeting);
         setFallbackLanguage(data.active.fallbackLanguage);
         setOfficeVolume(data.active.officeVolume);
+        setVoiceModel(data.active.voiceModel);
+        setVoiceSpeaker(data.active.voiceSpeaker);
       }
       if (lRes.ok) {
         const data = await lRes.json();
@@ -98,8 +108,8 @@ export function AgentConfigPanel({
           greeting,
           fallback_language: fallbackLanguage,
           office_volume: officeVolume,
-          voice_model: active.voiceModel,
-          voice_speaker: active.voiceSpeaker,
+          voice_model: voiceModel,
+          voice_speaker: voiceSpeaker,
           voice_pace: active.voicePace,
           kannada_style: active.kannadaStyle,
           personality: active.personality,
@@ -268,6 +278,61 @@ export function AgentConfigPanel({
                     value={greeting}
                     onChange={(e) => setGreeting(e.target.value)}
                   />
+                </div>
+                <div className="form-row">
+                  <div className="ws-field">
+                    <label>Voice provider &amp; model</label>
+                    <select
+                      className="ws-select"
+                      disabled={!isAdmin || busy}
+                      value={voiceModel}
+                      onChange={(e) => {
+                        const next = e.target
+                          .value as ConfigRevision["voiceModel"];
+                        setVoiceModel(next);
+                        if (
+                          next.startsWith("eleven_") &&
+                          voiceSpeaker.includes("_")
+                        ) {
+                          setVoiceSpeaker("hpp4J3VqNfWAUOO0d1Us");
+                        } else if (
+                          next.startsWith("bulbul:") &&
+                          !voiceSpeaker.includes("_")
+                        ) {
+                          setVoiceSpeaker("chaitra_kn_conversation");
+                        }
+                      }}
+                    >
+                      <option value="bulbul:v4-flash">
+                        Sarvam · Bulbul v4 Flash (Kannada-first)
+                      </option>
+                      <option value="bulbul:v3">Sarvam · Bulbul v3</option>
+                      <option value="eleven_v3">
+                        ElevenLabs · Eleven v3 (Kannada + Multilingual)
+                      </option>
+                      <option value="eleven_flash_v2_5">
+                        ElevenLabs · Flash v2.5 (EN / HI / MR)
+                      </option>
+                      <option value="eleven_multilingual_v2">
+                        ElevenLabs · Multilingual v2 (EN / HI)
+                      </option>
+                    </select>
+                  </div>
+                  <div className="ws-field">
+                    <label>
+                      {voiceModel.startsWith("eleven_")
+                        ? "ElevenLabs Voice ID"
+                        : "Sarvam Speaker"}
+                    </label>
+                    <input
+                      className="ws-input"
+                      type="text"
+                      required
+                      disabled={!isAdmin || busy}
+                      value={voiceSpeaker}
+                      onChange={(e) => setVoiceSpeaker(e.target.value)}
+                    />
+                  </div>
                 </div>
                 <div className="form-row">
                   <div className="ws-field">

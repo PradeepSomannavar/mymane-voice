@@ -22,7 +22,7 @@ from livekit.agents import (
     room_io,
 )
 from livekit.agents.utils.audio import audio_frames_from_file
-from livekit.plugins import openai, sarvam, silero
+from livekit.plugins import elevenlabs, openai, sarvam, silero
 from livekit.rtc.participant import PublishTrackError
 
 from apps import config
@@ -63,7 +63,57 @@ def model():
     )
 
 
-def make_session(voice: sarvam.TTS):
+def make_stt():
+    if config.stt_provider() == "elevenlabs":
+        return elevenlabs.STT(
+            api_key=config.elevenlabs_api_key(),
+            include_language_detection=True,
+            use_realtime=True,
+        )
+    return sarvam.STT(language="unknown")
+
+
+def make_tts(
+    voice_model: str,
+    voice_speaker: str,
+    voice_pace: float,
+    fallback_lang: str,
+    *,
+    from_db: bool = False,
+):
+    use_eleven = voice_model.startswith("eleven_") or (
+        not from_db and config.tts_provider() == "elevenlabs"
+    )
+    if use_eleven:
+        model_id = (
+            voice_model if voice_model.startswith("eleven_") else config.elevenlabs_tts_model()
+        )
+        # If the stored speaker is still a Sarvam name, fall back to the configured ElevenLabs voice ID.
+        speaker_id = (
+            config.elevenlabs_voice_id()
+            if (not voice_speaker or "_" in voice_speaker)
+            else voice_speaker
+        )
+        return elevenlabs.TTS(
+            voice_id=speaker_id,
+            model=model_id,
+            api_key=config.elevenlabs_api_key(),
+            language=fallback_lang,
+        )
+    return sarvam.TTS(
+        model=voice_model,
+        pitch=V.pitch if voice_model == "bulbul:v4-flash" else None,
+        loudness=V.loudness if voice_model == "bulbul:v4-flash" else None,
+        speaker=voice_speaker,
+        pace=voice_pace,
+        min_buffer_size=200,
+        max_chunk_length=500,
+        temperature=V.temperature,
+        target_language_code=fallback_lang + "-IN",
+    )
+
+
+def make_session(voice):
     return AgentSession(
         turn_handling={
             "preemptive_generation": {"enabled": False},
@@ -80,7 +130,7 @@ def make_session(voice: sarvam.TTS):
             },
         },
         user_away_timeout=None,
-        stt=sarvam.STT(language="unknown"),
+        stt=make_stt(),
         tts=voice,
         # Require sustained speech, retain the onset and release short noise tails.
         vad=silero.VAD.load(
@@ -276,7 +326,7 @@ class Ananya(Agent):
         elif self.interruptions >= 2:
             cue += " Keep the next answer particularly brief."
         if pace != self.pace:
-            if self.voice is not None:
+            if self.voice is not None and not isinstance(self.voice, elevenlabs.TTS):
                 self.voice.update_options(pace=pace)
             self.pace = pace
         time_cue = pacing_cue(time.monotonic() - self.started_monotonic)
@@ -310,7 +360,10 @@ class Ananya(Agent):
                 item.content = [instructions]
                 break
         if target and self.locked != target and self.voice is not None:
-            self.voice.update_options(target_language_code=target + "-IN")
+            if isinstance(self.voice, elevenlabs.TTS):
+                self.voice.update_options(language=target)
+            else:
+                self.voice.update_options(target_language_code=target + "-IN")
         self.locked = target
 
 
@@ -351,16 +404,12 @@ async def entry(ctx: JobContext):
     fallback_lang = runtime_cfg.fallback_language if runtime_cfg else PROFILE.fallback_language
     greeting = runtime_cfg.greeting if runtime_cfg else PROFILE.greeting
     office_vol = runtime_cfg.office_volume if runtime_cfg else PROFILE.office_volume
-    voice = sarvam.TTS(
-        model=voice_model,
-        pitch=V.pitch if voice_model == "bulbul:v4-flash" else None,
-        loudness=V.loudness if voice_model == "bulbul:v4-flash" else None,
-        speaker=voice_speaker,
-        pace=voice_pace,
-        min_buffer_size=200,
-        max_chunk_length=500,
-        temperature=V.temperature,
-        target_language_code=fallback_lang + "-IN",
+    voice = make_tts(
+        voice_model,
+        voice_speaker,
+        voice_pace,
+        fallback_lang,
+        from_db=runtime_cfg is not None,
     )
     session = make_session(voice)
     pending = set()
