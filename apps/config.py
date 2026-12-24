@@ -13,6 +13,31 @@ MODEL = os.getenv("LLM_MODEL") or (
 RATES = ("ROOM_MIN", "STT_MIN", "TTS_1K", "INPUT_1M", "OUTPUT_1M")
 VOICE_ISOLATOR_REVISION = "e5799ee4a33539658cc349a6d1b063694e382e87"
 VOICE_ISOLATOR_MODES = ("off", "agent", "voicebot")
+VOICE_PROVIDERS = ("sarvam", "elevenlabs")
+DEFAULT_ELEVENLABS_VOICE_ID = "1qEiC6qsybMkmnNdVMbK"
+DEFAULT_ELEVENLABS_TTS_MODEL = "eleven_v3"
+
+
+def tts_provider() -> str:
+    raw = os.getenv("TTS_PROVIDER", "sarvam").strip().lower()
+    return raw if raw in VOICE_PROVIDERS else "invalid"
+
+
+def stt_provider() -> str:
+    raw = os.getenv("STT_PROVIDER", "sarvam").strip().lower()
+    return raw if raw in VOICE_PROVIDERS else "invalid"
+
+
+def elevenlabs_api_key() -> str:
+    return (os.getenv("ELEVEN_API_KEY", "") or os.getenv("ELEVENLABS_API_KEY", "")).strip()
+
+
+def elevenlabs_voice_id() -> str:
+    return os.getenv("ELEVENLABS_VOICE_ID", "").strip() or DEFAULT_ELEVENLABS_VOICE_ID
+
+
+def elevenlabs_tts_model() -> str:
+    return os.getenv("ELEVENLABS_TTS_MODEL", "").strip() or DEFAULT_ELEVENLABS_TTS_MODEL
 
 
 def voice_isolator_mode() -> str:
@@ -41,7 +66,15 @@ def voice_isolator_ready(model_dir: Path | None = None, mode: str | None = None)
 
 
 def missing():
-    keys = ["LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET", "SARVAM_API_KEY"]
+    keys = ["LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"]
+    tts_p = tts_provider()
+    stt_p = stt_provider()
+    if tts_p not in VOICE_PROVIDERS:
+        keys.append("TTS_PROVIDER")
+    if stt_p not in VOICE_PROVIDERS:
+        keys.append("STT_PROVIDER")
+    if PROVIDER == "sarvam" or tts_p == "sarvam" or stt_p == "sarvam":
+        keys.append("SARVAM_API_KEY")
     if PROVIDER == "openai":
         keys.append("OPENAI_API_KEY")
     elif PROVIDER == "compatible":
@@ -50,7 +83,10 @@ def missing():
         return ["LLM_PROVIDER"]
     if voice_isolator_mode() not in VOICE_ISOLATOR_MODES:
         keys.append("MYMANE_VOICE_ISOLATOR_MODE")
-    return [key for key in keys if not os.getenv(key, "").strip()]
+    missing_keys = [key for key in keys if not os.getenv(key, "").strip()]
+    if (tts_p == "elevenlabs" or stt_p == "elevenlabs") and not elevenlabs_api_key():
+        missing_keys.append("ELEVEN_API_KEY")
+    return missing_keys
 
 
 def rates():

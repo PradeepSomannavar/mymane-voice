@@ -342,7 +342,58 @@ def list_call_records(
     if language is not None:
         stmt = stmt.where(CallRecord.primary_language == language)
     rows = db.scalars(stmt).all()
-    return {"calls": [_call_summary_view(r, now) for r in rows]}
+
+    lead_ids = {r.lead_id for r in rows if r.lead_id}
+    cust_ids = {r.customer_id for r in rows if r.customer_id}
+    leads_map = (
+        {
+            lead.id: lead
+            for lead in db.scalars(select(PropertyLead).where(PropertyLead.id.in_(lead_ids))).all()
+        }
+        if lead_ids
+        else {}
+    )
+    cust_map = (
+        {
+            cust.id: cust
+            for cust in db.scalars(
+                select(CustomerProfile).where(CustomerProfile.id.in_(cust_ids))
+            ).all()
+        }
+        if cust_ids
+        else {}
+    )
+
+    items = []
+    for r in rows:
+        item = _call_summary_view(r, now)
+        lead = leads_map.get(r.lead_id) if r.lead_id else None
+        cust = cust_map.get(r.customer_id) if r.customer_id else None
+        item["lead"] = (
+            {
+                "id": lead.id,
+                "intent": lead.intent,
+                "propertyType": lead.property_type,
+                "locality": lead.locality,
+                "amountInr": lead.amount_inr,
+                "bedrooms": lead.bedrooms,
+                "rawExpression": lead.raw_expression,
+                "status": lead.status,
+            }
+            if lead is not None
+            else None
+        )
+        item["customer"] = (
+            {
+                "id": cust.id,
+                "displayName": cust.display_name,
+                "phoneMasked": f"••••{cust.phone_last4}",
+            }
+            if cust is not None and cust.deleted_at is None
+            else None
+        )
+        items.append(item)
+    return {"calls": items}
 
 
 @router.get("/api/calls/{call_id}")

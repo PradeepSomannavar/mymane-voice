@@ -22,7 +22,7 @@ from livekit.agents import (
     room_io,
 )
 from livekit.agents.utils.audio import audio_frames_from_file
-from livekit.plugins import openai, sarvam, silero
+from livekit.plugins import elevenlabs, openai, sarvam, silero
 from livekit.rtc.participant import PublishTrackError
 
 from apps import config
@@ -63,7 +63,64 @@ def model():
     )
 
 
-def make_session(voice: sarvam.TTS):
+def make_stt():
+    if config.stt_provider() == "elevenlabs":
+        return elevenlabs.STT(
+            api_key=config.elevenlabs_api_key(),
+            model="scribe_v2_realtime",
+            include_language_detection=True,
+        )
+    return sarvam.STT(language="unknown")
+
+
+def make_tts(
+    voice_model: str,
+    voice_speaker: str,
+    voice_pace: float,
+    fallback_lang: str,
+    *,
+    from_db: bool = False,
+):
+    use_eleven = voice_model.startswith("eleven_") or (
+        not from_db and config.tts_provider() == "elevenlabs"
+    )
+    if use_eleven:
+        model_id = (
+            voice_model if voice_model.startswith("eleven_") else config.elevenlabs_tts_model()
+        )
+        # If the stored speaker is still a Sarvam name, fall back to the configured ElevenLabs voice ID.
+        speaker_id = (
+            config.elevenlabs_voice_id()
+            if (not voice_speaker or "_" in voice_speaker)
+            else voice_speaker
+        )
+        return elevenlabs.TTS(
+            voice_id=speaker_id,
+            model=model_id,
+            api_key=config.elevenlabs_api_key(),
+            language=fallback_lang,
+            streaming_latency=3,
+            voice_settings=elevenlabs.VoiceSettings(
+                stability=0.5,
+                similarity_boost=0.75,
+                speed=1.02,
+                use_speaker_boost=True,
+            ),
+        )
+    return sarvam.TTS(
+        model=voice_model,
+        pitch=V.pitch if voice_model == "bulbul:v4-flash" else None,
+        loudness=V.loudness if voice_model == "bulbul:v4-flash" else None,
+        speaker=voice_speaker,
+        pace=voice_pace,
+        min_buffer_size=200,
+        max_chunk_length=500,
+        temperature=V.temperature,
+        target_language_code=fallback_lang + "-IN",
+    )
+
+
+def make_session(voice):
     return AgentSession(
         turn_handling={
             "preemptive_generation": {"enabled": False},
@@ -80,14 +137,14 @@ def make_session(voice: sarvam.TTS):
             },
         },
         user_away_timeout=None,
-        stt=sarvam.STT(language="unknown"),
+        stt=make_stt(),
         tts=voice,
         # Require sustained speech, retain the onset and release short noise tails.
         vad=silero.VAD.load(
             activation_threshold=0.65,
             deactivation_threshold=0.50,
             min_speech_duration=0.16,
-            min_silence_duration=0.38,
+            min_silence_duration=0.32,
             prefix_padding_duration=0.35,
         ),
         llm=model(),
@@ -121,8 +178,9 @@ BASE_CORE = """You are Dhvani (ಧ್ವನಿ), a female member of the MyMane t
       When criteria are ready, call rentals (for rent), search_purchase (for buy), or search_lease (for lease) and quote active matching listings briefly. Never quote withdrawn listings.
       Then ask at most two quick closing questions: how soon they need it (now / within 3 months / later), and whether we can send matching properties on WhatsApp to this number (Yes/No), plus their name if not yet shared.
       Save the details with qualify_seeker (or buyer_intake) and close warmly: "Thank you, [name]. Our team will give you a call shortly."
-    - FLOW 2 (Owners listing a property to sell, rent out, or lease out): Ask strictly THREE questions only (skipping any already given): 1) property type, 2) location, 3) expected selling price or monthly rent.
-      Save immediately via seller_intake (sale) or lessor_intake (rent/lease out). Close warmly: "Thank you. Our team will call you to take this forward."
+    - FLOW 2 (Owners listing a property to sell, rent out, or lease out): Collect ALL THREE details before saving or closing (ask strictly one missing question at a time, skipping any already given): 1) property type, 2) location/area, 3) expected selling price or monthly rent.
+      NEVER call seller_intake or lessor_intake and NEVER close the call while location or expected price/rent is still unknown (unless the owner explicitly says they are unsure of the price).
+      Once all three are collected, save via seller_intake (sale) or lessor_intake (rent/lease out) and close warmly: "Thank you. Our team will call you to take this forward."
       Do not ask anything else, and never quote fees or explain the listing process.
     - FLOW 3 (Information requests, e.g. B khata to A khata, PTCL Act, 7 documents, RDGIS maps, videos, or complaints / existing deals / home loans):
       First call search_knowledge. Give ONLY an approved standard answer from the knowledge base; never improvise legal, khata, or process advice.
@@ -276,7 +334,7 @@ class Ananya(Agent):
         elif self.interruptions >= 2:
             cue += " Keep the next answer particularly brief."
         if pace != self.pace:
-            if self.voice is not None:
+            if self.voice is not None and not isinstance(self.voice, elevenlabs.TTS):
                 self.voice.update_options(pace=pace)
             self.pace = pace
         time_cue = pacing_cue(time.monotonic() - self.started_monotonic)
@@ -298,9 +356,25 @@ class Ananya(Agent):
             instructions += "\n" + kn_style
             instructions += (
                 "\nKeep under 25 words. Ask at most one question. Never guess gender."
-                " Say 'ಎಷ್ಟು BHK' (never 'Bedrooms'). Never guess or invent market rent/price ranges;"
-                " if the caller is unsure of budget, accept warmly and ask the next Flow 1 question"
-                " (how soon / WhatsApp consent). Do not claim availability before a search."
+                " Never end questions with 'ಅಂತ ಹೇಳ್ತೀರಾ?'. Say 'ಎಷ್ಟು BHK' (never 'Bedrooms')."
+                " Never guess or invent market rent/price ranges; if unsure, accept warmly and"
+                " ask the next Flow 1 question (how soon / WhatsApp consent)."
+            )
+        elif target == "mr":
+            instructions += (
+                "\nSpeak warm, natural Belagavi spoken Marathi (never textbook Marathi), under 22 words, "
+                "one question at a time. Natural patterns: 'घ्यायचंय, भाड्याने हवंय, की पीजी?', "
+                "'कोणत्या एरियात बघताय?', 'किती BHK हवंय?', 'बजेट कितीपर्यंत पकडलंय?', "
+                "'लगेच हवंय की दोन-तीन महिन्यांत?', 'याच नंबरवर व्हाट्सअ‍ॅपला डिटेल्स पाठवू का?', "
+                "'तुमचं नाव सांगाल का?'. Never invent price ranges or quote fees."
+            )
+        elif target == "hi":
+            instructions += (
+                "\nSpeak warm, everyday conversational Hindi (never textbook Hindi), under 22 words, "
+                "one question at a time. Natural patterns: 'खरीदने के लिए देख रहे हैं, किराए पे, या पीजी?', "
+                "'किस एरिया में देख रहे हैं?', 'कितने BHK चाहिए?', 'बजट कितना सोचा है?', "
+                "'अभी चाहिए या दो-तीन महीने में?', 'इसी नंबर पर व्हाट्सऐप पे डिटेल्स भेज दूं?', "
+                "'आपका नाम बता देंगे?'. Never invent price ranges or quote fees."
             )
         if self.instructions != instructions:
             await self.update_instructions(instructions)
@@ -310,7 +384,10 @@ class Ananya(Agent):
                 item.content = [instructions]
                 break
         if target and self.locked != target and self.voice is not None:
-            self.voice.update_options(target_language_code=target + "-IN")
+            if isinstance(self.voice, elevenlabs.TTS):
+                self.voice.update_options(language=target)
+            else:
+                self.voice.update_options(target_language_code=target + "-IN")
         self.locked = target
 
 
@@ -324,7 +401,7 @@ async def office_bed():
             try:
                 async for frame in frames:
                     samples = np.frombuffer(frame.data, dtype=np.int16)
-                    scaled = np.clip(samples.astype(np.int32) * 8, -32768, 32767).astype(np.int16)
+                    scaled = np.clip(samples.astype(np.int32) * 3, -32768, 32767).astype(np.int16)
                     yield rtc.AudioFrame(
                         scaled.tobytes(),
                         frame.sample_rate,
@@ -351,16 +428,12 @@ async def entry(ctx: JobContext):
     fallback_lang = runtime_cfg.fallback_language if runtime_cfg else PROFILE.fallback_language
     greeting = runtime_cfg.greeting if runtime_cfg else PROFILE.greeting
     office_vol = runtime_cfg.office_volume if runtime_cfg else PROFILE.office_volume
-    voice = sarvam.TTS(
-        model=voice_model,
-        pitch=V.pitch if voice_model == "bulbul:v4-flash" else None,
-        loudness=V.loudness if voice_model == "bulbul:v4-flash" else None,
-        speaker=voice_speaker,
-        pace=voice_pace,
-        min_buffer_size=200,
-        max_chunk_length=500,
-        temperature=V.temperature,
-        target_language_code=fallback_lang + "-IN",
+    voice = make_tts(
+        voice_model,
+        voice_speaker,
+        voice_pace,
+        fallback_lang,
+        from_db=runtime_cfg is not None,
     )
     session = make_session(voice)
     pending = set()

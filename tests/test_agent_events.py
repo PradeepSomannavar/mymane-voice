@@ -10,6 +10,8 @@ from apps.agent import main
 
 def test_dispatch_and_metrics(monkeypatch):
     monkeypatch.setenv("MYMANE_VOICE_ISOLATOR_MODE", "off")
+    monkeypatch.setenv("TTS_PROVIDER", "sarvam")
+    monkeypatch.setenv("STT_PROVIDER", "sarvam")
     handlers = {}
     voice = Mock()
     session = SimpleNamespace(
@@ -44,7 +46,7 @@ def test_dispatch_and_metrics(monkeypatch):
             SimpleNamespace(items=[]), SimpleNamespace(text_content="My budget is 20000")
         )
         assert agent.locked == "kn"
-        session.say.assert_awaited_once_with("ಹಲೋ, ಮೈ ಮನೆ ಟೀಮ್ ಇಂದ ಧ್ವನಿ ಮಾತಾಡ್ತಿದ್ದೀನಿ. ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?")
+        session.say.assert_awaited_once_with("ನಮಸ್ಕಾರ, ಮೈ ಮನೆ ಟೀಮ್ ಇಂದ ಧ್ವನಿ ಮಾತಾಡ್ತಿದ್ದೀನಿ. ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?")
         item = SimpleNamespace(
             type="message",
             role="assistant",
@@ -59,9 +61,7 @@ def test_dispatch_and_metrics(monkeypatch):
         await asyncio.sleep(0)
 
     asyncio.run(simulate())
-    player.start.assert_awaited_once_with(room=room)
-    ctx.add_shutdown_callback.assert_called_once_with(player.aclose)
-    assert factory.call_args.kwargs["ambient_sound"].volume == 0.18
+    player.start.assert_not_called()
     tts.assert_called_once_with(
         model="bulbul:v4-flash",
         speaker="chaitra_kn_conversation",

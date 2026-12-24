@@ -34,10 +34,12 @@ export function PropertiesPanel({
   session: AuthSession | null;
   onOpenSignIn?: () => void;
 }) {
-  const [tab, setTab] = useState<"listings" | "knowledge">("listings");
+  const [tab, setTab] = useState<"listings" | "knowledge" | "import">(
+    "listings",
+  );
   const [properties, setProperties] = useState<PropertyItem[]>([]);
   const [docs, setDocs] = useState<KnowledgeItem[]>([]);
-  const [includeWithdrawn, setIncludeWithdrawn] = useState(true);
+  const [includeWithdrawn, setIncludeWithdrawn] = useState(false);
   const [query, setQuery] = useState("");
   const [report, setReport] = useState<ImportReport | null>(null);
   const [error, setError] = useState("");
@@ -173,14 +175,15 @@ export function PropertiesPanel({
         <div className="card">
           <div className="empty-state">
             <Building2 />
-            <h3>Sign in to manage properties &amp; knowledge</h3>
-            <p>
-              Import CSV/Excel listings, toggle withdrawn properties, and update
-              policies that Dhvani cites during calls.
-            </p>
+            <h3>Sign in to manage properties</h3>
+            <p>View active listings, import spreadsheets, and edit policies.</p>
             {onOpenSignIn && (
-              <button className="primary" type="button" onClick={onOpenSignIn}>
-                Employee sign in
+              <button
+                className="btn btn-primary"
+                type="button"
+                onClick={onOpenSignIn}
+              >
+                Sign in
               </button>
             )}
           </div>
@@ -189,15 +192,13 @@ export function PropertiesPanel({
     );
   }
 
-  const activeCount = properties.filter((p) => p.status === "active").length;
-
   return (
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>Properties &amp; knowledge</h1>
+          <h1>Properties &amp; docs</h1>
           <p>
-            Structured inventory and policy documents queried live by Dhvani.
+            {properties.length} listings · {docs.length} knowledge docs
           </p>
         </div>
         <div className="page-actions">
@@ -207,18 +208,27 @@ export function PropertiesPanel({
               className={tab === "listings" ? "chosen" : ""}
               onClick={() => setTab("listings")}
             >
-              Listings ({properties.length})
+              Listings
             </button>
             <button
               type="button"
               className={tab === "knowledge" ? "chosen" : ""}
               onClick={() => setTab("knowledge")}
             >
-              Knowledge base ({docs.length})
+              Knowledge base
             </button>
+            {isAdmin && (
+              <button
+                type="button"
+                className={tab === "import" ? "chosen" : ""}
+                onClick={() => setTab("import")}
+              >
+                Import
+              </button>
+            )}
           </div>
           <button
-            className="secondary"
+            className="btn btn-secondary"
             type="button"
             onClick={() => void refreshAll()}
           >
@@ -230,219 +240,146 @@ export function PropertiesPanel({
 
       {error && <div role="alert">{error}</div>}
 
-      <div className="kpi-grid">
-        <div className="kpi">
-          <small>Active listings</small>
-          <strong>{activeCount}</strong>
-        </div>
-        <div className="kpi">
-          <small>Withdrawn listings</small>
-          <strong>{properties.length - activeCount}</strong>
-        </div>
-        <div className="kpi">
-          <small>Knowledge docs</small>
-          <strong>{docs.length}</strong>
-        </div>
-      </div>
-
-      {tab === "listings" ? (
-        <>
-          {isAdmin && (
-            <div className="card">
-              <div className="card-head">
-                <h3>
-                  <FileUp style={{ display: "inline", marginRight: 6 }} />
-                  Import listings (CSV / Excel .xlsx)
-                </h3>
-                <small>
-                  Duplicates are skipped automatically; invalid rows are
-                  reported.
-                </small>
-              </div>
-              <div className="card-body">
-                <input
-                  className="ws-file"
-                  type="file"
-                  accept=".csv,.xlsx"
-                  disabled={busy}
-                  onChange={handleFileImport}
-                />
-                {report && (
-                  <div className="alert-ok" role="status">
-                    Imported: <b>{report.importedCount}</b> · Duplicates
-                    skipped: <b>{report.skippedDuplicates.length}</b> · Invalid
-                    rows: <b>{report.invalidRows.length}</b>
-                    {report.invalidRows.map((row) => (
-                      <div key={`${row.row}-${row.reason}`}>
-                        Row {row.row} ({row.reference || "—"}): {row.reason}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          <div className="card">
-            <div className="card-head">
-              <h3>Inventory ({filteredProperties.length})</h3>
-              <div className="page-actions">
-                <input
-                  className="ws-input"
-                  style={{ width: 240 }}
-                  type="search"
-                  placeholder="Filter locality, ref, type…"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-                <label
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                    fontSize: 13,
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={includeWithdrawn}
-                    onChange={(e) => setIncludeWithdrawn(e.target.checked)}
-                  />
-                  Show withdrawn
-                </label>
-              </div>
-            </div>
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Reference</th>
-                    <th>Type</th>
-                    <th>Locality</th>
-                    <th>Price (INR)</th>
-                    <th>Status</th>
-                    {isAdmin && <th>Action</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredProperties.map((item) => (
-                    <tr key={item.id}>
-                      <td>
-                        <b>{item.reference}</b>
-                      </td>
-                      <td>
-                        <span className="ws-badge ws-badge-accent">
-                          {item.transaction}
-                        </span>{" "}
-                        {item.bedrooms ? `${item.bedrooms} BHK ` : ""}
-                        {item.propertyType}
-                      </td>
-                      <td>{item.locality}</td>
-                      <td>₹{item.priceInr.toLocaleString("en-IN")}</td>
-                      <td>
-                        <span
-                          className={
-                            item.status === "active"
-                              ? "ws-badge ws-badge-good"
-                              : "ws-badge ws-badge-warn"
-                          }
-                        >
-                          {item.status}
-                        </span>
-                      </td>
-                      {isAdmin && (
-                        <td>
-                          <button
-                            type="button"
-                            className="secondary"
-                            onClick={() => void toggleStatus(item)}
-                          >
-                            {item.status === "active" ? "Withdraw" : "Restore"}
-                          </button>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                  {!filteredProperties.length && (
-                    <tr>
-                      <td colSpan={isAdmin ? 6 : 5}>
-                        <div className="empty-state">
-                          <h3>No listings found</h3>
-                          <p>
-                            Import a CSV or Excel sheet above to populate live
-                            inventory.
-                          </p>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+      {tab === "listings" && (
+        <div className="card">
+          <div className="card-head">
+            <input
+              className="ws-input"
+              style={{ maxWidth: 280 }}
+              type="search"
+              placeholder="Search locality, ref, type…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <label
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 13,
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={includeWithdrawn}
+                onChange={(e) => setIncludeWithdrawn(e.target.checked)}
+              />
+              Include withdrawn
+            </label>
           </div>
-        </>
-      ) : (
-        <div className="two-col">
-          {isAdmin && (
-            <div className="card">
-              <div className="card-head">
-                <h3>Add policy or FAQ</h3>
-              </div>
-              <form className="card-body" onSubmit={handleAddKnowledge}>
-                <div className="ws-field">
-                  <label>Document title</label>
-                  <input
-                    className="ws-input"
-                    type="text"
-                    required
-                    placeholder="e.g. Security deposit policy"
-                    value={docTitle}
-                    onChange={(e) => setDocTitle(e.target.value)}
-                  />
-                </div>
-                <div className="ws-field">
-                  <label>Category</label>
-                  <select
-                    className="ws-select"
-                    value={docCategory}
-                    onChange={(e) =>
-                      setDocCategory(
-                        e.target.value as KnowledgeItem["category"],
-                      )
-                    }
-                  >
-                    <option value="policy">policy</option>
-                    <option value="faq">faq</option>
-                    <option value="brochure">brochure</option>
-                  </select>
-                </div>
-                <div className="ws-field">
-                  <label>Content</label>
-                  <textarea
-                    className="ws-textarea"
-                    required
-                    rows={4}
-                    placeholder="Background policy, FAQ, or brochure notes"
-                    value={docContent}
-                    onChange={(e) => setDocContent(e.target.value)}
-                  />
-                </div>
-                <div className="form-actions">
-                  <button className="primary" type="submit" disabled={busy}>
-                    Save document
-                  </button>
-                </div>
-              </form>
-            </div>
-          )}
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Ref</th>
+                  <th>Property</th>
+                  <th>Locality</th>
+                  <th>Price</th>
+                  <th>Status</th>
+                  {isAdmin && <th>Action</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {filteredProperties.map((item) => (
+                  <tr key={item.id}>
+                    <td>
+                      <b>{item.reference}</b>
+                    </td>
+                    <td>
+                      <span className="ws-badge ws-badge-accent">
+                        {item.transaction}
+                      </span>{" "}
+                      {item.bedrooms ? `${item.bedrooms} BHK ` : ""}
+                      {item.propertyType}
+                    </td>
+                    <td>{item.locality}</td>
+                    <td>₹{item.priceInr.toLocaleString("en-IN")}</td>
+                    <td>
+                      <span
+                        className={
+                          item.status === "active"
+                            ? "ws-badge ws-badge-good"
+                            : "ws-badge ws-badge-warn"
+                        }
+                      >
+                        {item.status}
+                      </span>
+                    </td>
+                    {isAdmin && (
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          style={{ height: 30, fontSize: 12.5 }}
+                          onClick={() => void toggleStatus(item)}
+                        >
+                          {item.status === "active" ? "Withdraw" : "Restore"}
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+                {!filteredProperties.length && (
+                  <tr>
+                    <td colSpan={isAdmin ? 6 : 5}>
+                      <div className="empty-state">
+                        <h3>No listings found</h3>
+                        <p>Switch to the Import tab to upload CSV or Excel.</p>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
+      {tab === "import" && isAdmin && (
+        <div className="card">
+          <div className="card-head">
+            <h3>
+              <FileUp />
+              Import CSV or Excel (.xlsx)
+            </h3>
+          </div>
+          <div className="card-body">
+            <p>
+              Upload your listings sheet. Duplicate references are skipped
+              automatically and invalid rows are listed below.
+            </p>
+            <input
+              className="ws-file"
+              type="file"
+              accept=".csv,.xlsx"
+              disabled={busy}
+              onChange={handleFileImport}
+            />
+            {report && (
+              <div className="alert-ok" role="status">
+                Imported: <b>{report.importedCount}</b> · Skipped duplicates:{" "}
+                <b>{report.skippedDuplicates.length}</b> · Invalid rows:{" "}
+                <b>{report.invalidRows.length}</b>
+                {report.invalidRows.map((row) => (
+                  <div key={`${row.row}-${row.reason}`}>
+                    Row {row.row} ({row.reference || "—"}): {row.reason}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === "knowledge" && (
+        <div className="page">
           <div className="card">
             <div className="card-head">
               <h3>Saved documents ({docs.length})</h3>
             </div>
             <div className="card-body">
               {docs.map((doc) => (
-                <div key={doc.id} className="analysis-section">
+                <div key={doc.id} className="info-box">
                   <div className="inbox-top">
                     <b>{doc.title}</b>
                     <span className="ws-badge ws-badge-accent">
@@ -454,15 +391,70 @@ export function PropertiesPanel({
               ))}
               {!docs.length && (
                 <div className="empty-state">
-                  <h3>No knowledge documents yet</h3>
-                  <p>
-                    Add FAQs or office policies so Dhvani can cite them
-                    accurately.
-                  </p>
+                  <h3>No documents yet</h3>
                 </div>
               )}
             </div>
           </div>
+
+          {isAdmin && (
+            <div className="card">
+              <div className="card-head">
+                <h3>Add document</h3>
+              </div>
+              <form className="card-body" onSubmit={handleAddKnowledge}>
+                <div className="form-row">
+                  <div className="ws-field">
+                    <label>Title</label>
+                    <input
+                      className="ws-input"
+                      type="text"
+                      required
+                      placeholder="e.g. Brokerage & fees policy"
+                      value={docTitle}
+                      onChange={(e) => setDocTitle(e.target.value)}
+                    />
+                  </div>
+                  <div className="ws-field">
+                    <label>Category</label>
+                    <select
+                      className="ws-select"
+                      value={docCategory}
+                      onChange={(e) =>
+                        setDocCategory(
+                          e.target.value as KnowledgeItem["category"],
+                        )
+                      }
+                    >
+                      <option value="policy">Policy</option>
+                      <option value="faq">FAQ</option>
+                      <option value="brochure">Brochure</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="ws-field">
+                  <label>Content</label>
+                  <textarea
+                    className="ws-textarea"
+                    required
+                    rows={3}
+                    placeholder="Short, clear policy text Dhvani can quote"
+                    value={docContent}
+                    onChange={(e) => setDocContent(e.target.value)}
+                  />
+                </div>
+                <div className="form-actions">
+                  <button
+                    className="btn btn-primary"
+                    type="submit"
+                    disabled={busy}
+                  >
+                    Save document
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
         </div>
       )}
     </div>

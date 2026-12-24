@@ -43,6 +43,8 @@ def status():
         "local": LOCAL,
         "provider": config.PROVIDER,
         "model": config.MODEL,
+        "ttsProvider": config.tts_provider(),
+        "sttProvider": config.stt_provider(),
         "rates": config.rates(),
         "voiceIsolator": {
             "mode": mode,

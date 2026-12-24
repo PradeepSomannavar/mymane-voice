@@ -315,6 +315,13 @@ def number(n: int, lang: str) -> str:
 
 
 VALUE = r"(?:\d{1,3}(?:,\d{2})+,\d{3}|\d{1,3}(?:,\d{3})+|\d+)"
+AMOUNT_RANGE = re.compile(
+    rf"(?:₹|\bINR\b|\bRs\.?)\s*({VALUE}(?:\.\d+)?)\s*"
+    r"(crores?|cr|lakhs?|lac|l|ಕೋಟಿ|ಲಕ್ಷ|करोड़|कोटी|लाख)?\s*[–—-]\s*"
+    rf"(?:₹|\bINR\b|\bRs\.?)?\s*({VALUE}(?:\.\d+)?)\s*"
+    r"(crores?|cr|lakhs?|lac|l|ಕೋಟಿ|ಲಕ್ಷ|करोड़|कोटी|लाख)?\b",
+    re.IGNORECASE,
+)
 AMOUNT = re.compile(
     rf"(?:₹|\bINR\b|\bRs\.?)\s*({VALUE}(?:\.\d+)?)(?!\d|[,.]\d)"
     r"(?:\s*(crores?|cr|lakhs?|lac|l|ಕೋಟಿ|ಲಕ್ಷ|करोड़|कोटी|लाख)\b)?"
@@ -335,24 +342,43 @@ MEASURE = re.compile(
 def spoken(text: str, lang: str) -> str:
     unit = UNITS[lang]
 
-    def money(m):
-        suffix = (m[2] or "").lower()
+    def _amount_value(raw_num: str, raw_suffix: str | None) -> int | None:
+        if len(raw_num) > 24:
+            return None
+        suffix = (raw_suffix or "").lower()
         multiplier = 1
         if suffix:
             multiplier = 10000000 if suffix.startswith(("cr", "ಕೋಟಿ", "करोड़", "कोटी")) else 100000
-        if len(m[1]) > 24:
-            return m[0]
-        value = Decimal(m[1].replace(",", "")) * multiplier
+        value = Decimal(raw_num.replace(",", "")) * multiplier
         if value != int(value) or value > 10**12:
+            return None
+        return int(value)
+
+    def money_range(m):
+        low = _amount_value(m[1], m[2] or m[4])
+        high = _amount_value(m[3], m[4] or m[2])
+        if low is None or high is None:
             return m[0]
-        return number(int(value), lang) + " " + unit[4]
+        if lang == "kn":
+            return f"{number(low, lang)} ರಿಂದ {number(high, lang)} {unit[4]}"
+        if lang == "hi":
+            return f"{number(low, lang)} से {number(high, lang)} {unit[4]}"
+        if lang == "mr":
+            return f"{number(low, lang)} ते {number(high, lang)} {unit[4]}"
+        return f"{number(low, lang)} to {number(high, lang)} {unit[4]}"
+
+    def money(m):
+        val = _amount_value(m[1], m[2])
+        if val is None:
+            return m[0]
+        return number(val, lang) + " " + unit[4]
 
     def measure_bhk(count):
         digit = ("", "ಒನ್", "ಟೂ", "ತ್ರೀ", "ಫೋರ್", "ಫೈವ್", "ಸಿಕ್ಸ್", "ಸೆವೆನ್", "ಎಯ್ಟ್", "ನೈನ್")[count]
         return (
             digit
             + " "
-            + (PROFILE.pronunciations["BHK"].kn if "BHK" in PROFILE.pronunciations else "ಬಿ ಎಚ್ ಕೆ")
+            + (PROFILE.pronunciations["BHK"].kn if "BHK" in PROFILE.pronunciations else "ಬಿಎಚ್‌ಕೆ")
         )
 
     def measure(m):
@@ -375,6 +401,7 @@ def spoken(text: str, lang: str) -> str:
             text,
             flags=re.IGNORECASE,
         )
+    text = AMOUNT_RANGE.sub(money_range, text)
     text = MEASURE.sub(measure, TRAILING_AMOUNT.sub(money, AMOUNT.sub(money, text)))
     if lang == "kn":
         text = re.sub(
@@ -389,6 +416,22 @@ def spoken(text: str, lang: str) -> str:
             text,
             flags=re.IGNORECASE,
         )
+    if lang == "kn":
+        # Convert bare comma-formatted numbers (e.g. 16,000) to clean Kannada words so
+        # TTS does not insert awkward 'ದ' connectors before following words like 'ಮತ್ತೆ'.
+        text = re.sub(
+            r"(?<![\w.,₹])(\d{1,3}(?:,\d{2})+,\d{3}|\d{1,3}(?:,\d{3})+)(?!\d|[,.]\d)",
+            lambda m: number(int(m[1].replace(",", "")), lang),
+            text,
+        )
+        # Fix common STT-echoed Belagavi spellings, tighten colloquial Kannada contractions,
+        # avoid TTS-stumbled textbook plurals, and strip repetitive filler.
+        text = re.sub(r"ತಿಳಕವಡಿ|ತಿಲಕ್‌?ವಾಡಿ|ತಿಲಕವಾಡಿ", "ತಿಳಕವಾಡಿ", text)
+        text = re.sub(r"ಹಿಂದುವಾರಿ|ಹಿಂದ್‌?ವಾಡಿ", "ಹಿಂದವಾಡಿ", text)
+        text = re.sub(r"ಫ್ಲಾಟ್‌?ಗಳು", "ಫ್ಲಾಟ್", text)
+        text = re.sub(r"ಸಿಗುತ್ತಿವೆ", "ಇದೆ", text)
+        text = re.sub(r"\bಎಷ್ಟು\s+ಬಿಎಚ್‌ಕೆ", "ಎಷ್ಟ್ ಬಿಎಚ್‌ಕೆ", text)
+        text = re.sub(r"\s+ಅಂತ\s+ಹೇಳ್ತೀರಾ\s*\?", "?", text)
     return text
 
 
