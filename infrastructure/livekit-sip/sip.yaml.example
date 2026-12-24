@@ -1,0 +1,12 @@
+# Copy to sip.yaml on your India VPS. Never commit real keys.
+api_key: REPLACE_WITH_LIVEKIT_API_KEY
+api_secret: REPLACE_WITH_LIVEKIT_API_SECRET
+ws_url: ws://127.0.0.1:7880
+redis:
+  address: 127.0.0.1:6379
+
+sip_port: 5060
+rtp_port: 10000-20000
+use_external_ip: true
+logging:
+  level: info
