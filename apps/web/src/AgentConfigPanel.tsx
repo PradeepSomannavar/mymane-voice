@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { RefreshCw, RotateCcw, SlidersHorizontal } from "lucide-react";
 import type { AuthSession } from "./auth";
 
 type ConfigRevision = {
@@ -28,7 +29,13 @@ type LeadItem = {
   status: string;
 };
 
-export function AgentConfigPanel({ session }: { session: AuthSession | null }) {
+export function AgentConfigPanel({
+  session,
+  onOpenSignIn,
+}: {
+  session: AuthSession | null;
+  onOpenSignIn?: () => void;
+}) {
   const [active, setActive] = useState<ConfigRevision | null>(null);
   const [revisions, setRevisions] = useState<ConfigRevision[]>([]);
   const [leads, setLeads] = useState<LeadItem[]>([]);
@@ -43,7 +50,7 @@ export function AgentConfigPanel({ session }: { session: AuthSession | null }) {
   const isAdmin =
     session?.employee.role === "owner" || session?.employee.role === "manager";
 
-  async function refreshAll() {
+  const refreshAll = useCallback(async () => {
     if (!session) return;
     setError("");
     const headers = { Authorization: `Bearer ${session.sessionToken}` };
@@ -67,11 +74,11 @@ export function AgentConfigPanel({ session }: { session: AuthSession | null }) {
     } catch {
       setError("Could not load AI configuration.");
     }
-  }
+  }, [session]);
 
   useEffect(() => {
     void refreshAll();
-  }, [session]);
+  }, [refreshAll]);
 
   async function handlePublish(e: React.FormEvent) {
     e.preventDefault();
@@ -131,117 +138,235 @@ export function AgentConfigPanel({ session }: { session: AuthSession | null }) {
 
   if (!session) {
     return (
-      <p>
-        Sign in from <b>Employee sign in</b> to edit Dhvani&apos;s greeting,
-        review AI revisions, and inspect captured leads.
-      </p>
+      <div className="page">
+        <div className="card">
+          <div className="empty-state">
+            <SlidersHorizontal />
+            <h3>Sign in to configure Dhvani &amp; inspect leads</h3>
+            <p>
+              Publish versioned greetings, roll back revisions, and review
+              structured Buy / Sell / Rent / Lease leads.
+            </p>
+            {onOpenSignIn && (
+              <button className="primary" type="button" onClick={onOpenSignIn}>
+                Employee sign in
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
     );
   }
 
   return (
-    <div style={{ display: "grid", gap: 14 }}>
-      {error && <div role="alert">{error}</div>}
-      {statusMsg && <p role="status">{statusMsg}</p>}
-      {active && (
-        <form onSubmit={handlePublish} style={{ display: "grid", gap: 8 }}>
-          <h4>
-            Active AI config · v{active.version} ({active.source})
-          </h4>
-          <label style={{ fontSize: 13 }}>
-            Greeting
-            <textarea
-              required
-              rows={2}
-              disabled={!isAdmin || busy}
-              value={greeting}
-              onChange={(e) => setGreeting(e.target.value)}
-            />
-          </label>
-          <div style={{ display: "flex", gap: 8 }}>
-            <select
-              disabled={!isAdmin || busy}
-              value={fallbackLanguage}
-              onChange={(e) =>
-                setFallbackLanguage(
-                  e.target.value as ConfigRevision["fallbackLanguage"],
-                )
-              }
-            >
-              <option value="kn">Kannada (kn)</option>
-              <option value="en">English (en)</option>
-              <option value="hi">Hindi (hi)</option>
-              <option value="mr">Marathi (mr)</option>
-            </select>
-            <input
-              type="number"
-              min={0}
-              max={1}
-              step={0.02}
-              disabled={!isAdmin || busy}
-              value={officeVolume}
-              onChange={(e) => setOfficeVolume(Number(e.target.value))}
-            />
-          </div>
-          {isAdmin && (
-            <button className="primary" type="submit" disabled={busy}>
-              Publish revision
-            </button>
-          )}
-        </form>
-      )}
-      {revisions.length > 0 && (
-        <div style={{ display: "grid", gap: 6 }}>
-          <h4>Revision history ({revisions.length})</h4>
-          {revisions.map((rev) => (
-            <div
-              key={rev.id || rev.version}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                padding: "6px 8px",
-                border: "1px solid var(--border, #e2e8f0)",
-                borderRadius: 4,
-                fontSize: 13,
-              }}
-            >
-              <span>
-                <b>v{rev.version}</b> · {rev.greeting.slice(0, 48)}
-                {rev.active ? " (active)" : ""}
-              </span>
-              {isAdmin && !rev.active && rev.id && (
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => void handleRollback(rev.id as string)}
-                >
-                  Rollback
-                </button>
-              )}
-            </div>
-          ))}
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1>AI config &amp; leads</h1>
+          <p>
+            Manage Dhvani&apos;s live greeting, revision history, and captured
+            property leads.
+          </p>
         </div>
-      )}
-      <div style={{ display: "grid", gap: 6 }}>
-        <h4>Captured leads ({leads.length})</h4>
-        {leads.map((lead) => (
-          <div
-            key={lead.id}
-            style={{
-              padding: "6px 8px",
-              border: "1px solid var(--border, #e2e8f0)",
-              borderRadius: 4,
-              fontSize: 13,
-            }}
-          >
-            <b>{lead.intent}</b> · {lead.propertyType} ·{" "}
-            {lead.locality || "Belagavi"} ·{" "}
-            {lead.amountInr
-              ? `₹${lead.amountInr.toLocaleString("en-IN")}`
-              : "—"}
+        <button
+          className="secondary"
+          type="button"
+          onClick={() => void refreshAll()}
+        >
+          <RefreshCw />
+          Refresh
+        </button>
+      </div>
+
+      {error && <div role="alert">{error}</div>}
+      {statusMsg && <div className="alert-ok">{statusMsg}</div>}
+
+      <div className="two-col">
+        <div className="page">
+          {active && (
+            <div className="card">
+              <div className="card-head">
+                <h3>Active configuration</h3>
+                <span className="ws-badge ws-badge-accent">
+                  v{active.version} · {active.source}
+                </span>
+              </div>
+              <form className="card-body" onSubmit={handlePublish}>
+                <div className="ws-field">
+                  <label>Opening greeting</label>
+                  <textarea
+                    className="ws-textarea"
+                    required
+                    rows={3}
+                    disabled={!isAdmin || busy}
+                    value={greeting}
+                    onChange={(e) => setGreeting(e.target.value)}
+                  />
+                </div>
+                <div className="form-row">
+                  <div className="ws-field">
+                    <label>Fallback language</label>
+                    <select
+                      className="ws-select"
+                      disabled={!isAdmin || busy}
+                      value={fallbackLanguage}
+                      onChange={(e) =>
+                        setFallbackLanguage(
+                          e.target.value as ConfigRevision["fallbackLanguage"],
+                        )
+                      }
+                    >
+                      <option value="kn">Kannada (kn)</option>
+                      <option value="en">English (en)</option>
+                      <option value="hi">Hindi (hi)</option>
+                      <option value="mr">Marathi (mr)</option>
+                    </select>
+                  </div>
+                  <div className="ws-field">
+                    <label>Office ambience (0–1)</label>
+                    <input
+                      className="ws-input"
+                      type="number"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      disabled={!isAdmin || busy}
+                      value={officeVolume}
+                      onChange={(e) => setOfficeVolume(Number(e.target.value))}
+                    />
+                  </div>
+                </div>
+                <div className="inbox-meta">
+                  <span className="ws-badge">{active.voiceModel}</span>
+                  <span className="ws-badge">{active.voiceSpeaker}</span>
+                  <span className="ws-badge">pace {active.voicePace}</span>
+                </div>
+                {isAdmin && (
+                  <div className="form-actions">
+                    <button className="primary" type="submit" disabled={busy}>
+                      Publish new revision
+                    </button>
+                  </div>
+                )}
+              </form>
+            </div>
+          )}
+
+          <div className="card">
+            <div className="card-head">
+              <h3>Revision history ({revisions.length})</h3>
+            </div>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Version</th>
+                    <th>Greeting</th>
+                    <th>Status</th>
+                    {isAdmin && <th>Action</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {revisions.map((rev) => (
+                    <tr key={rev.id || rev.version}>
+                      <td>
+                        <b>v{rev.version}</b>
+                      </td>
+                      <td>{rev.greeting.slice(0, 64)}</td>
+                      <td>
+                        <span
+                          className={
+                            rev.active ? "ws-badge ws-badge-good" : "ws-badge"
+                          }
+                        >
+                          {rev.active ? "active" : "archived"}
+                        </span>
+                      </td>
+                      {isAdmin && (
+                        <td>
+                          {!rev.active && rev.id && (
+                            <button
+                              type="button"
+                              className="secondary"
+                              onClick={() =>
+                                void handleRollback(rev.id as string)
+                              }
+                            >
+                              <RotateCcw />
+                              Rollback
+                            </button>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                  {!revisions.length && (
+                    <tr>
+                      <td colSpan={isAdmin ? 4 : 3}>
+                        <small>
+                          Using default code profile (no DB revisions yet).
+                        </small>
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
-        ))}
-        {!leads.length && <p>No leads captured yet.</p>}
+        </div>
+
+        <div className="card">
+          <div className="card-head">
+            <h3>Captured leads ({leads.length})</h3>
+          </div>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Intent</th>
+                  <th>Property</th>
+                  <th>Locality</th>
+                  <th>Budget (INR)</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {leads.map((lead) => (
+                  <tr key={lead.id}>
+                    <td>
+                      <span className="ws-badge ws-badge-accent">
+                        {lead.intent}
+                      </span>
+                    </td>
+                    <td>{lead.propertyType}</td>
+                    <td>{lead.locality || "Belagavi"}</td>
+                    <td>
+                      {lead.amountInr
+                        ? `₹${lead.amountInr.toLocaleString("en-IN")}`
+                        : lead.rawExpression || "—"}
+                    </td>
+                    <td>
+                      <span className="ws-badge">{lead.status}</span>
+                    </td>
+                  </tr>
+                ))}
+                {!leads.length && (
+                  <tr>
+                    <td colSpan={5}>
+                      <div className="empty-state">
+                        <h3>No leads captured yet</h3>
+                        <p>
+                          Buyer, seller, and lessor leads captured by Dhvani
+                          appear here automatically.
+                        </p>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </div>
   );
