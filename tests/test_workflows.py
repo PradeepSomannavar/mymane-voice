@@ -85,7 +85,7 @@ def test_lessor_and_buyer_intake_preserve_raw_expression():
         res1 = await actions.lessor_intake(
             "shop", "Shahapur", expected_monthly_inr=25000, raw_expression="25k per month"
         )
-        assert "No listing was published" in res1
+        assert "Owner lease details saved" in res1
         assert actions.active_intent == "lease_offer"
         assert actions.leads[-1].raw_expression == "25k per month"
 

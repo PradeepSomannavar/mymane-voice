@@ -121,11 +121,19 @@ class TrialActions:
         matches = self.repository.search_rentals(locality, bedrooms, monthly_inr)
         if not matches:
             self.report("Rental search · No active match")
-            return "No active match. State the result briefly and stop."
+            return (
+                "No active match right now. State that briefly without guessing prices or pushing "
+                "a higher budget, then ask the next missing Flow 1 question (how soon they need it, "
+                "whether we can send matches on WhatsApp to this number, or their name) and call qualify_seeker."
+            )
         self._record_matches(matches)
         refs = ", ".join(row.reference for row in matches)
         self.report(f"Rental search · {refs} matched")
-        return " ".join(_format_listing(row) for row in matches)
+        return (
+            " ".join(_format_listing(row) for row in matches)
+            + " Share this match briefly, then ask any remaining Flow 1 closing question "
+            "(how soon they need it, WhatsApp consent to send matches, or their name) one at a time."
+        )
 
     @function_tool
     async def search_purchase(
@@ -149,11 +157,17 @@ class TrialActions:
         matches = self.repository.search_sales(locality, kind, max_inr, bedrooms=bedrooms)
         if not matches:
             self.report("Purchase search · No active match")
-            return "No active sale listing matched. State the result briefly and stop."
+            return (
+                "No active sale listing matched right now. State that briefly without guessing prices, "
+                "then ask the next missing Flow 1 question (how soon, WhatsApp consent, or name) and call qualify_seeker."
+            )
         self._record_matches(matches)
         refs = ", ".join(row.reference for row in matches)
         self.report(f"Purchase search · {refs} matched")
-        return " ".join(_format_listing(row) for row in matches)
+        return (
+            " ".join(_format_listing(row) for row in matches)
+            + " Share this match briefly, then ask any remaining Flow 1 closing question (how soon, WhatsApp consent, or name)."
+        )
 
     @function_tool
     async def search_lease(
@@ -175,11 +189,17 @@ class TrialActions:
         matches = self.repository.search_leases(locality, kind, max_monthly_inr)
         if not matches:
             self.report("Lease search · No active match")
-            return "No active lease listing matched. State the result briefly and stop."
+            return (
+                "No active lease listing matched right now. State that briefly without guessing prices, "
+                "then ask the next missing Flow 1 question (how soon, WhatsApp consent, or name) and call qualify_seeker."
+            )
         self._record_matches(matches)
         refs = ", ".join(row.reference for row in matches)
         self.report(f"Lease search · {refs} matched")
-        return " ".join(_format_listing(row) for row in matches)
+        return (
+            " ".join(_format_listing(row) for row in matches)
+            + " Share this match briefly, then ask any remaining Flow 1 closing question (how soon, WhatsApp consent, or name)."
+        )
 
     @function_tool
     async def buyer_intake(
@@ -236,7 +256,11 @@ class TrialActions:
             "locality": locality.strip(),
             "asking_inr": asking_inr,
         }
-        return f"Trial seller asking price INR {asking_inr}. No listing was published."
+        return (
+            f"Seller listing details saved (asking INR {asking_inr}). "
+            "Ask no more questions, do not quote fees, and close warmly: "
+            "Thank you, our team will call you to take this forward."
+        )
 
     @function_tool
     async def lessor_intake(
@@ -265,7 +289,10 @@ class TrialActions:
             "locality": locality.strip(),
             "expected_monthly_inr": expected_monthly_inr,
         }
-        return "Owner lease offer noted for this trial only. No listing was published."
+        return (
+            "Owner lease details saved. Ask no more questions, do not quote fees, and close warmly: "
+            "Thank you, our team will call you to take this forward."
+        )
 
     @function_tool
     async def check_visit(self, listing_ref: str = "", preferred_date: str = "") -> str:

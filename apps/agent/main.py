@@ -297,10 +297,10 @@ class Ananya(Agent):
             kn_style = self.runtime.kannada_style if self.runtime else PROFILE.kannada_style
             instructions += "\n" + kn_style
             instructions += (
-                "\nKeep under 30 words. Ask at most one question. Never guess gender."
-                " Don't summarize the enquiry before asking. If just the rent ceiling is missing,"
-                " ask briefly for their monthly budget. At most two budget questions—if undecided,"
-                " accept warmly and stop. Do not claim availability before a search. Without a budget never search."
+                "\nKeep under 25 words. Ask at most one question. Never guess gender."
+                " Say 'ಎಷ್ಟು BHK' (never 'Bedrooms'). Never guess or invent market rent/price ranges;"
+                " if the caller is unsure of budget, accept warmly and ask the next Flow 1 question"
+                " (how soon / WhatsApp consent). Do not claim availability before a search."
             )
         if self.instructions != instructions:
             await self.update_instructions(instructions)
