@@ -352,7 +352,7 @@ def spoken(text: str, lang: str) -> str:
         return (
             digit
             + " "
-            + (PROFILE.pronunciations["BHK"].kn if "BHK" in PROFILE.pronunciations else "ಬಿ ಎಚ್ ಕೆ")
+            + (PROFILE.pronunciations["BHK"].kn if "BHK" in PROFILE.pronunciations else "ಬಿಎಚ್‌ಕೆ")
         )
 
     def measure(m):
@@ -389,6 +389,19 @@ def spoken(text: str, lang: str) -> str:
             text,
             flags=re.IGNORECASE,
         )
+    if lang == "kn":
+        # Convert bare comma-formatted numbers (e.g. 16,000) to clean Kannada words so
+        # TTS does not insert awkward 'ದ' connectors before following words like 'ಮತ್ತೆ'.
+        text = re.sub(
+            r"(?<![\w.,₹])(\d{1,3}(?:,\d{2})+,\d{3}|\d{1,3}(?:,\d{3})+)(?!\d|[,.]\d)",
+            lambda m: number(int(m[1].replace(",", "")), lang),
+            text,
+        )
+        # Fix common STT-echoed Belagavi spellings, tighten colloquial Kannada contractions,
+        # and strip repetitive textbook filler.
+        text = re.sub(r"ತಿಳಕವಡಿ|ತಿಲಕ್‌?ವಾಡಿ|ತಿಲಕವಾಡಿ", "ತಿಳಕವಾಡಿ", text)
+        text = re.sub(r"\bಎಷ್ಟು\s+ಬಿಎಚ್‌ಕೆ", "ಎಷ್ಟ್ ಬಿಎಚ್‌ಕೆ", text)
+        text = re.sub(r"\s+ಅಂತ\s+ಹೇಳ್ತೀರಾ\s*\?", "?", text)
     return text
 
 

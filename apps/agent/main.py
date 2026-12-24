@@ -87,7 +87,7 @@ def make_session(voice: sarvam.TTS):
             activation_threshold=0.65,
             deactivation_threshold=0.50,
             min_speech_duration=0.16,
-            min_silence_duration=0.38,
+            min_silence_duration=0.32,
             prefix_padding_duration=0.35,
         ),
         llm=model(),
@@ -340,7 +340,7 @@ async def office_bed():
             try:
                 async for frame in frames:
                     samples = np.frombuffer(frame.data, dtype=np.int16)
-                    scaled = np.clip(samples.astype(np.int32) * 8, -32768, 32767).astype(np.int16)
+                    scaled = np.clip(samples.astype(np.int32) * 3, -32768, 32767).astype(np.int16)
                     yield rtc.AudioFrame(
                         scaled.tobytes(),
                         frame.sample_rate,

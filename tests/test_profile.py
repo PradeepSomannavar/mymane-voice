@@ -57,7 +57,7 @@ def test_spoken_amount(lang, amount):
 
 def test_kannada_greeting_and_brand():
     assert PROFILE.fallback_language == "kn"
-    assert PROFILE.greeting.startswith("ಹಲೋ, ಮೈ ಮನೆ ಟೀಮ್ ಇಂದ ಧ್ವನಿ")
+    assert PROFILE.greeting.startswith("ನಮಸ್ಕಾರ, ಮೈ ಮನೆ ಟೀಮ್ ಇಂದ ಧ್ವನಿ")
     assert "ಎಐ ಸಹಾಯಕಿ" not in PROFILE.greeting
     for lang, expected in {
         "kn": "ಮೈ ಮನೆ",
@@ -74,7 +74,7 @@ def test_local_units():
     assert spoken("₹25L", "en") == "twenty five lakh rupees"
     assert spoken("₹1,25,00,000", "en") == spoken("₹1.25 Cr", "en")
     assert spoken("1,250 sq.ft", "en") == "one thousand two hundred fifty square feet"
-    assert spoken("2 BHK 30×40 10%", "en") == "two B H K thirty by forty ten percent"
+    assert spoken("2 BHK 30×40 10%", "en") == "two BHK thirty by forty ten percent"
 
 
 def test_cues_and_consistent_chaitra_voice():
@@ -248,13 +248,15 @@ def test_connected_kannada_team():
 
 
 def test_kn_bhk_and_room_distinction():
-    assert spoken("2 BHK", "kn") == "ಟೂ ಬಿ ಎಚ್ ಕೆ"
-    assert spoken("2bhk", "kn") == "ಟೂ ಬಿ ಎಚ್ ಕೆ"
-    assert spoken("2BHKಗೆ", "kn") == "ಟೂ ಬಿ ಎಚ್ ಕೆಗೆ"
-    assert spoken("3 ಬಿಎಚ್‌ಕೆ", "kn") == "ತ್ರೀ ಬಿ ಎಚ್ ಕೆ"
+    assert spoken("2 BHK", "kn") == "ಟೂ ಬಿಎಚ್‌ಕೆ"
+    assert spoken("2bhk", "kn") == "ಟೂ ಬಿಎಚ್‌ಕೆ"
+    assert spoken("2BHKಗೆ", "kn") == "ಟೂ ಬಿಎಚ್‌ಕೆಗೆ"
+    assert spoken("3 ಬಿಎಚ್‌ಕೆ", "kn") == "ತ್ರೀ ಬಿಎಚ್‌ಕೆ"
+    assert spoken("ಎಷ್ಟು BHK ಬೇಕು?", "kn") == "ಎಷ್ಟ್ ಬಿಎಚ್‌ಕೆ ಬೇಕು?"
+    assert spoken("16,000 ಮತ್ತೆ 16,500", "kn") == "ಹದಿನಾರು ಸಾವಿರ ಮತ್ತೆ ಹದಿನಾರು ಸಾವಿರ ಐನೂರು"
     assert spoken("ಎರಡು ಕೋಣೆಗಳು", "kn") == "ಎರಡು ಕೋಣೆಗಳು"
     assert spoken("₹2,000", "kn") == "ಎರಡು ಸಾವಿರ ರೂಪಾಯಿ"
-    assert spoken("2 BHK", "en") == "two B H K"
+    assert spoken("2 BHK", "en") == "two BHK"
     assert "ಮೂವತ್ತು ಬೈ ನಲವತ್ತು" in spoken("30×40 ಸೈಟ್", "kn")
     assert spoken("70 ಲಕ್ಷ ರೂಪಾಯಿ", "kn") == "ಎಪ್ಪತ್ತು ಲಕ್ಷ ರೂಪಾಯಿ"
 
