@@ -6,6 +6,7 @@ import logging
 import os
 import time
 from contextlib import aclosing
+from datetime import UTC, datetime
 
 import numpy as np
 from livekit import rtc
@@ -179,6 +180,7 @@ class Ananya(Agent):
         repository=None,
         lead_sink=None,
         knowledge_lookup=None,
+        task_sink=None,
     ) -> None:
         self.runtime = runtime
         self.base_prompt = _build_base(runtime)
@@ -189,6 +191,8 @@ class Ananya(Agent):
             kwargs["lead_sink"] = lead_sink
         if knowledge_lookup is not None:
             kwargs["knowledge_lookup"] = knowledge_lookup
+        if task_sink is not None:
+            kwargs["task_sink"] = task_sink
         self.actions = TrialActions(notify, **kwargs)
         super().__init__(
             instructions=self.base_prompt,
@@ -355,6 +359,13 @@ async def entry(ctx: JobContext):
     )
     session = make_session(voice)
     pending = set()
+    started_at = datetime.now(UTC)
+    call_t0 = time.monotonic()
+    turns: list[dict] = []
+    latest_usage: dict = {}
+    saved_lead_ids: list[str] = []
+    saved_task_info: list[tuple[str, str | None]] = []
+    persisted = False
 
     def send(**fields):
         task = asyncio.create_task(
@@ -378,6 +389,14 @@ async def entry(ctx: JobContext):
         if item.type == "message" and item.role in ("user", "assistant") and item.text_content:
             if item.role == "assistant" and getattr(item, "interrupted", False):
                 assistant.interruptions += 1
+            turns.append(
+                {
+                    "speaker": "caller" if item.role == "user" else "agent",
+                    "language": assistant.locked or assistant.detected or fallback_lang,
+                    "text": item.text_content,
+                    "timestamp_sec": round(time.monotonic() - call_t0, 2),
+                }
+            )
             metrics = item.metrics or {}
             send(
                 role=item.role,
@@ -388,7 +407,9 @@ async def entry(ctx: JobContext):
 
     @session.on("session_usage_updated")
     def updated(ev):
-        send(usage=usage(ev.usage.model_usage))
+        nonlocal latest_usage
+        latest_usage = usage(ev.usage.model_usage)
+        send(usage=latest_usage)
 
     @session.on("error")
     def failure(ev):
@@ -396,16 +417,73 @@ async def entry(ctx: JobContext):
             send(error=True)
 
     room_name = getattr(ctx.room, "name", "")
+
+    def _save_lead(lead):
+        if pg_repo is None:
+            return
+        try:
+            lead_id = pg_repo.save_lead(lead, source_room=room_name)
+            saved_lead_ids.append(lead_id)
+        except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).warning("Failed to persist lead for room %s", room_name)
+
+    def _save_task(kind: str):
+        if pg_repo is None:
+            return
+        try:
+            task_id, assignee_id = pg_repo.save_staff_task(
+                kind,
+                source_room=room_name,
+                lead_id=saved_lead_ids[-1] if saved_lead_ids else None,
+            )
+            saved_task_info.append((task_id, assignee_id))
+        except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).warning("Failed to persist task for room %s", room_name)
+
     assistant = Ananya(
         voice,
         lambda label: send(role="trial", text=label),
         runtime=runtime_cfg,
         repository=pg_repo,
-        lead_sink=(lambda lead: pg_repo.save_lead(lead, source_room=room_name))
-        if pg_repo is not None
-        else None,
+        lead_sink=_save_lead if pg_repo is not None else None,
         knowledge_lookup=pg_repo.search_knowledge if pg_repo is not None else None,
+        task_sink=_save_task if pg_repo is not None else None,
     )
+
+    async def _persist_call():
+        nonlocal persisted
+        if persisted or pg_repo is None or not room_name:
+            return
+        persisted = True
+        if "handover" in assistant.actions.requests:
+            outcome = "transferred"
+        elif "callback" in assistant.actions.requests:
+            outcome = "callback_scheduled"
+        else:
+            outcome = "none"
+        task_id, handler_id = saved_task_info[-1] if saved_task_info else (None, None)
+        try:
+            await asyncio.to_thread(
+                pg_repo.save_call_record,
+                room_name=room_name,
+                primary_language=assistant.locked or assistant.detected or fallback_lang,
+                started_at=started_at,
+                ended_at=datetime.now(UTC),
+                turns=turns,
+                matched_property_ids=list(assistant.actions.matched_references),
+                transfer_outcome=outcome,
+                usage_counts=latest_usage,
+                lead_id=saved_lead_ids[-1] if saved_lead_ids else None,
+                task_id=task_id,
+                handled_by_employee_id=handler_id,
+            )
+        except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).warning(
+                "Failed to persist call record for room %s", room_name
+            )
+
+    if pg_repo is not None:
+        ctx.add_shutdown_callback(_persist_call)
 
     async def finish():
         await ctx.room.local_participant.publish_data(

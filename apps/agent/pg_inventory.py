@@ -2,15 +2,50 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
-from typing import cast
+from datetime import UTC, datetime
+from typing import Any, cast
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from apps import config
 from apps.agent.inventory import LeadRecord, PropertyListing
-from packages.database.models import AgentConfig, KnowledgeDocument, Property, PropertyLead
+from packages.database.models import (
+    AgentConfig,
+    CallRecord,
+    Employee,
+    KnowledgeDocument,
+    Property,
+    PropertyLead,
+    StaffTask,
+)
 from packages.database.normalize import PropertyKind, TransactionKind, normalize_locality
+
+DEFAULT_RATES_INR: dict[str, float] = {
+    "ROOM_MIN": 0.45,
+    "STT_MIN": 0.60,
+    "TTS_1K": 1.20,
+    "INPUT_1M": 25.0,
+    "OUTPUT_1M": 75.0,
+}
+
+
+def estimate_usage_cost_inr(duration_seconds: int, usage_counts: dict[str, Any]) -> float:
+    rates = config.rates() or DEFAULT_RATES_INR
+    stt_sec = float(usage_counts.get("audio", 0.0) or 0.0)
+    tts_chars = int(usage_counts.get("characters", 0) or 0)
+    in_tok = int(usage_counts.get("input", 0) or 0)
+    out_tok = int(usage_counts.get("output", 0) or 0)
+    total = (
+        (duration_seconds / 60.0) * rates["ROOM_MIN"]
+        + (stt_sec / 60.0) * rates["STT_MIN"]
+        + (tts_chars / 1000.0) * rates["TTS_1K"]
+        + (in_tok / 1_000_000.0) * rates["INPUT_1M"]
+        + (out_tok / 1_000_000.0) * rates["OUTPUT_1M"]
+    )
+    return round(total, 4)
 
 
 @dataclass(frozen=True)
@@ -173,6 +208,108 @@ class PostgresInventory:
                 bedrooms=lead.bedrooms,
                 source_room=source_room,
                 status="new",
+            )
+            db.add(row)
+            db.commit()
+            return row.id
+
+    def _pick_assignee_id(self, db: Session) -> str | None:
+        for role in ("sales", "manager", "owner"):
+            emp = db.scalar(
+                select(Employee)
+                .where(Employee.status == "active", Employee.role == role)
+                .order_by(Employee.created_at.asc())
+            )
+            if emp is not None:
+                return emp.id
+        return None
+
+    def save_staff_task(
+        self,
+        kind: str,
+        *,
+        source_room: str,
+        summary: str = "",
+        lead_id: str | None = None,
+    ) -> tuple[str, str | None]:
+        """Idempotently persist a handover or callback task for a live room."""
+        key = f"{source_room or 'room'}:{kind}"
+        with self._session_factory() as db:
+            existing = db.scalar(select(StaffTask).where(StaffTask.idempotency_key == key))
+            if existing is not None:
+                return existing.id, existing.assigned_employee_id
+            assignee_id = self._pick_assignee_id(db)
+            row = StaffTask(
+                idempotency_key=key,
+                kind=kind if kind in ("handover", "callback", "follow_up") else "follow_up",
+                status="open",
+                lead_id=lead_id,
+                assigned_employee_id=assignee_id,
+                source_room=source_room,
+                summary=summary or f"Live call {kind} requested in {source_room}.",
+            )
+            db.add(row)
+            db.commit()
+            return row.id, assignee_id
+
+    def save_call_record(
+        self,
+        *,
+        room_name: str,
+        primary_language: str,
+        started_at: datetime,
+        ended_at: datetime,
+        turns: list[dict[str, Any]],
+        matched_property_ids: list[str],
+        transfer_outcome: str,
+        usage_counts: dict[str, Any],
+        lead_id: str | None = None,
+        task_id: str | None = None,
+        handled_by_employee_id: str | None = None,
+        direction: str = "browser_trial",
+        english_summary: str | None = None,
+    ) -> str:
+        """Persist a completed live call record into PostgreSQL (idempotent by room_name)."""
+        duration = max(0, round((ended_at - started_at).total_seconds()))
+        usage_payload = {
+            "stt_seconds": round(float(usage_counts.get("audio", 0.0) or 0.0), 2),
+            "tts_chars": int(usage_counts.get("characters", 0) or 0),
+            "llm_input_tokens": int(usage_counts.get("input", 0) or 0),
+            "llm_output_tokens": int(usage_counts.get("output", 0) or 0),
+        }
+        cost_inr = estimate_usage_cost_inr(duration, usage_counts)
+        if not english_summary:
+            parts = [
+                f"{primary_language.upper()} call ({duration}s, {len(turns)} turn(s))",
+            ]
+            if matched_property_ids:
+                parts.append(f"matched {', '.join(matched_property_ids)}")
+            if lead_id:
+                parts.append("captured lead")
+            if transfer_outcome != "none":
+                parts.append(f"outcome: {transfer_outcome}")
+            english_summary = "; ".join(parts) + "."
+
+        with self._session_factory() as db:
+            existing = db.scalar(select(CallRecord).where(CallRecord.room_name == room_name))
+            if existing is not None:
+                return existing.id
+            row = CallRecord(
+                room_name=room_name,
+                direction=direction,
+                primary_language=primary_language or "kn",
+                started_at=started_at if started_at.tzinfo else started_at.replace(tzinfo=UTC),
+                ended_at=ended_at if ended_at.tzinfo else ended_at.replace(tzinfo=UTC),
+                duration_seconds=duration,
+                turns_json=json.dumps(turns, ensure_ascii=False),
+                english_summary=english_summary,
+                matched_property_ids_json=json.dumps(matched_property_ids, ensure_ascii=False),
+                transfer_outcome=transfer_outcome,
+                usage_json=json.dumps(usage_payload, ensure_ascii=False),
+                estimated_cost_inr=cost_inr,
+                lead_id=lead_id,
+                task_id=task_id,
+                handled_by_employee_id=handled_by_employee_id,
             )
             db.add(row)
             db.commit()
