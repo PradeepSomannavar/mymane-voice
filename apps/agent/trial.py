@@ -63,21 +63,29 @@ class TrialActions:
         self,
         notify: Callable[[str], None] | None = None,
         repository: InventoryRepository = DEFAULT_INVENTORY,
-        lead_sink: Callable[[LeadRecord], None] | None = None,
+        lead_sink: Callable[[LeadRecord], Any] | None = None,
         knowledge_lookup: Callable[[str], list[Any]] | None = None,
+        task_sink: Callable[[str], Any] | None = None,
     ) -> None:
         self.notify = notify
         self.repository = repository
         self.lead_sink = lead_sink
         self.knowledge_lookup = knowledge_lookup
+        self.task_sink = task_sink
         self.active_intent: IntentKind | None = None
         self.active_filters: dict[str, Any] = {}
         self.filters: tuple[str, int, int] | None = None
         self.seller_price: int | None = None
         self.leads: list[LeadRecord] = []
+        self.matched_references: list[str] = []
         self.citations: list[str] = []
         self.requests: set[str] = set()
         self.checks = 0
+
+    def _record_matches(self, matches: list[PropertyListing]) -> None:
+        for row in matches:
+            if row.reference not in self.matched_references:
+                self.matched_references.append(row.reference)
 
     def report(self, label: str) -> None:
         if self.notify:
@@ -114,6 +122,7 @@ class TrialActions:
         if not matches:
             self.report("Rental search · No active match")
             return "No active match. State the result briefly and stop."
+        self._record_matches(matches)
         refs = ", ".join(row.reference for row in matches)
         self.report(f"Rental search · {refs} matched")
         return " ".join(_format_listing(row) for row in matches)
@@ -141,6 +150,7 @@ class TrialActions:
         if not matches:
             self.report("Purchase search · No active match")
             return "No active sale listing matched. State the result briefly and stop."
+        self._record_matches(matches)
         refs = ", ".join(row.reference for row in matches)
         self.report(f"Purchase search · {refs} matched")
         return " ".join(_format_listing(row) for row in matches)
@@ -166,6 +176,7 @@ class TrialActions:
         if not matches:
             self.report("Lease search · No active match")
             return "No active lease listing matched. State the result briefly and stop."
+        self._record_matches(matches)
         refs = ", ".join(row.reference for row in matches)
         self.report(f"Lease search · {refs} matched")
         return " ".join(_format_listing(row) for row in matches)
@@ -292,6 +303,8 @@ class TrialActions:
             return "Unsupported request. No action taken."
         if kind not in self.requests:
             self.requests.add(kind)
+            if self.task_sink is not None:
+                self.task_sink(kind)
             self.report(
                 "Callback task simulated" if kind == "callback" else "Human handover simulated"
             )
