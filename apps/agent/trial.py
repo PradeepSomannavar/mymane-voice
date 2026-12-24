@@ -65,7 +65,7 @@ class TrialActions:
         repository: InventoryRepository = DEFAULT_INVENTORY,
         lead_sink: Callable[[LeadRecord], Any] | None = None,
         knowledge_lookup: Callable[[str], list[Any]] | None = None,
-        task_sink: Callable[[str], Any] | None = None,
+        task_sink: Callable[..., Any] | None = None,
     ) -> None:
         self.notify = notify
         self.repository = repository
@@ -121,11 +121,19 @@ class TrialActions:
         matches = self.repository.search_rentals(locality, bedrooms, monthly_inr)
         if not matches:
             self.report("Rental search · No active match")
-            return "No active match. State the result briefly and stop."
+            return (
+                "No active match right now. State that briefly without guessing prices or pushing "
+                "a higher budget, then ask the next missing Flow 1 question (how soon they need it, "
+                "whether we can send matches on WhatsApp to this number, or their name) and call qualify_seeker."
+            )
         self._record_matches(matches)
         refs = ", ".join(row.reference for row in matches)
         self.report(f"Rental search · {refs} matched")
-        return " ".join(_format_listing(row) for row in matches)
+        return (
+            " ".join(_format_listing(row) for row in matches)
+            + " Share this match briefly, then ask any remaining Flow 1 closing question "
+            "(how soon they need it, WhatsApp consent to send matches, or their name) one at a time."
+        )
 
     @function_tool
     async def search_purchase(
@@ -149,11 +157,17 @@ class TrialActions:
         matches = self.repository.search_sales(locality, kind, max_inr, bedrooms=bedrooms)
         if not matches:
             self.report("Purchase search · No active match")
-            return "No active sale listing matched. State the result briefly and stop."
+            return (
+                "No active sale listing matched right now. State that briefly without guessing prices, "
+                "then ask the next missing Flow 1 question (how soon, WhatsApp consent, or name) and call qualify_seeker."
+            )
         self._record_matches(matches)
         refs = ", ".join(row.reference for row in matches)
         self.report(f"Purchase search · {refs} matched")
-        return " ".join(_format_listing(row) for row in matches)
+        return (
+            " ".join(_format_listing(row) for row in matches)
+            + " Share this match briefly, then ask any remaining Flow 1 closing question (how soon, WhatsApp consent, or name)."
+        )
 
     @function_tool
     async def search_lease(
@@ -175,11 +189,17 @@ class TrialActions:
         matches = self.repository.search_leases(locality, kind, max_monthly_inr)
         if not matches:
             self.report("Lease search · No active match")
-            return "No active lease listing matched. State the result briefly and stop."
+            return (
+                "No active lease listing matched right now. State that briefly without guessing prices, "
+                "then ask the next missing Flow 1 question (how soon, WhatsApp consent, or name) and call qualify_seeker."
+            )
         self._record_matches(matches)
         refs = ", ".join(row.reference for row in matches)
         self.report(f"Lease search · {refs} matched")
-        return " ".join(_format_listing(row) for row in matches)
+        return (
+            " ".join(_format_listing(row) for row in matches)
+            + " Share this match briefly, then ask any remaining Flow 1 closing question (how soon, WhatsApp consent, or name)."
+        )
 
     @function_tool
     async def buyer_intake(
@@ -236,7 +256,11 @@ class TrialActions:
             "locality": locality.strip(),
             "asking_inr": asking_inr,
         }
-        return f"Trial seller asking price INR {asking_inr}. No listing was published."
+        return (
+            f"Seller listing details saved (asking INR {asking_inr}). "
+            "Ask no more questions, do not quote fees, and close warmly: "
+            "Thank you, our team will call you to take this forward."
+        )
 
     @function_tool
     async def lessor_intake(
@@ -265,7 +289,10 @@ class TrialActions:
             "locality": locality.strip(),
             "expected_monthly_inr": expected_monthly_inr,
         }
-        return "Owner lease offer noted for this trial only. No listing was published."
+        return (
+            "Owner lease details saved. Ask no more questions, do not quote fees, and close warmly: "
+            "Thank you, our team will call you to take this forward."
+        )
 
     @function_tool
     async def check_visit(self, listing_ref: str = "", preferred_date: str = "") -> str:
@@ -296,6 +323,64 @@ class TrialActions:
                 self.citations.append(cid)
         return " ".join(f"[{m.title}]: {m.content}" for m in top)
 
+    def _emit_task(self, kind: str, summary: str = "") -> None:
+        if self.task_sink is None:
+            return
+        try:
+            self.task_sink(kind, summary)
+        except TypeError:
+            self.task_sink(kind)
+
+    @function_tool
+    async def qualify_seeker(
+        self,
+        intent: Literal["buy", "rent", "lease", "pg"],
+        property_type: str,
+        locality: str,
+        budget_inr: int | None = None,
+        raw_budget: str = "",
+        size_text: str = "",
+        bedrooms: int | None = None,
+        timeline: str = "",
+        whatsapp_opt_in: bool | None = None,
+        caller_name: str = "",
+    ) -> str:
+        """Record a buyer, renter, lease-seeker, or PG caller's qualification details including timeline and WhatsApp consent."""
+        mapped_intent: IntentKind = "lease_seek" if intent == "lease" else intent
+        self._switch_intent(mapped_intent)
+        kind = normalize_property_type(property_type) or property_type.strip()
+        lead = LeadRecord(
+            intent=mapped_intent,
+            property_type=kind,
+            locality=locality.strip(),
+            amount_inr=budget_inr if (budget_inr is not None and budget_inr > 0) else None,
+            raw_expression=raw_budget.strip(),
+            bedrooms=bedrooms if (bedrooms is not None and bedrooms > 0) else None,
+            caller_name=caller_name.strip(),
+            timeline=timeline.strip(),
+            whatsapp_opt_in=whatsapp_opt_in,
+            size_text=size_text.strip(),
+        )
+        if self._record_lead(lead):
+            self.report("Caller qualification saved for team follow-up")
+        return "Qualification saved. Thank the caller warmly by name if known and confirm our team will follow up."
+
+    @function_tool
+    async def info_callback(
+        self,
+        topic: str,
+        caller_question: str,
+        caller_name: str = "",
+    ) -> str:
+        """Log a callback when an information request has no approved knowledge base answer, or for complaints, existing deals, or home loans."""
+        clean_q = caller_question.strip() or topic.strip()
+        prefix = f"{caller_name.strip()}: " if caller_name.strip() else ""
+        summary = f"Info/support callback ({topic.strip()}): {prefix}{clean_q}"
+        self.requests.add("callback")
+        self._emit_task("callback", summary)
+        self.report(f"Callback logged · {topic.strip() or 'Information'}")
+        return "Callback logged with caller's question. Tell the caller our team will call back with the right details."
+
     @function_tool
     async def staff_request(self, kind: Literal["handover", "callback"]) -> str:
         """Simulate a human handover or callback only when explicitly requested. Never dials."""
@@ -303,8 +388,7 @@ class TrialActions:
             return "Unsupported request. No action taken."
         if kind not in self.requests:
             self.requests.add(kind)
-            if self.task_sink is not None:
-                self.task_sink(kind)
+            self._emit_task(kind, f"Caller requested {kind}.")
             self.report(
                 "Callback task simulated" if kind == "callback" else "Human handover simulated"
             )

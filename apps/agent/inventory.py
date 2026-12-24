@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 TransactionKind = Literal["rent", "buy", "lease"]
-PropertyKind = Literal["flat", "house", "plot", "shop", "office"]
-IntentKind = Literal["rent", "buy", "sell", "lease_seek", "lease_offer"]
+PropertyKind = Literal["flat", "house", "plot", "shop", "office", "pg"]
+IntentKind = Literal["rent", "buy", "sell", "lease_seek", "lease_offer", "pg", "info"]
 
 
 @dataclass(frozen=True)
@@ -35,6 +35,10 @@ class LeadRecord:
     amount_inr: int | None
     raw_expression: str
     bedrooms: int | None = None
+    caller_name: str = ""
+    timeline: str = ""
+    whatsapp_opt_in: bool | None = None
+    size_text: str = ""
 
 
 LOCALITY_ALIASES: dict[str, str] = {
@@ -112,6 +116,11 @@ PROPERTY_ALIASES: dict[str, PropertyKind] = {
     "office": "office",
     "ಆಫೀಸ್": "office",
     "ऑफिस": "office",
+    "pg": "pg",
+    "paying guest": "pg",
+    "ಪೀಜಿ": "pg",
+    "ಪಿಜಿ": "pg",
+    "पीजी": "pg",
 }
 
 

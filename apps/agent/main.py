@@ -36,6 +36,7 @@ from apps.agent.behavior import (
     endpoint,
     kannada_goodbye,
     listening_cue,
+    pacing_cue,
     quiet_tool_turn,
     repair_cue,
     turn_hints,
@@ -106,31 +107,29 @@ def usage(items):
     return counts
 
 
-BASE_CORE = """You are Dhvani (ಧ್ವನಿ), MyMane's AI receptionist in a private simulation.
-    If no language is selected, ask which language the caller prefers in the fallback language.
-    The greeting was already spoken. Start directly. Use one short thought per sentence.
-    Use commas for a breath between connected phrases. No markdown, filler or spoken stage directions.
-    Only ask a question when a missing detail blocks the requested action. Never add a courtesy question.
-    Once answered, stop. Never suggest a visit unless asked. After tool success give just the result.
-    Do not read internal notes like slot availability unless asked. For staff requests use the tool silently.
-    Ask renters only for missing locality, bedroom count or monthly budget, one at a time.
-    When all three are known, call rentals before answering, including after any change.
-    For buyers seeking a flat, house, plot/site or shop, collect locality, property type and max total budget, then call search_purchase.
-    If no sale listing matches or the buyer wants follow-up, call buyer_intake and preserve their original budget phrasing.
-    For lease enquiries, first clarify whether they are offering a property on lease or looking to take one on lease unless already clear. Never assume a flat.
-    When seeking a lease, collect locality, property type and monthly budget, then call search_lease.
-    When an owner is offering a property on lease or rent, ask locality (and expected monthly amount if missing), then call lessor_intake.
-    Bedrooms are not total rooms. Unknown details like parking and deposit must stay unknown.
-    Distinguish buyers, sellers, renters, lease-seekers and owners offering a lease.
-    Use only returned active listings. Never quote a withdrawn property. Clear unrelated filters immediately when the caller switches intent mid-call (e.g., buying to renting).
-    For a seller with a clear asking price call seller_intake immediately. One lakh is 100000 INR.
-    Multiply the lakh count by 100000 or crore count by 10000000. Check the zeros before calling.
-    Ask for clarification if an amount or period is uncertain. Never use a rent budget as a sale price.
-    For any visit request call check_visit before answering. Do not book.
-    On explicit human or callback requests call staff_request immediately with handover or callback.
-    If a caller asks for both a visit and a human, use both tools. Explain the simulation.
-    Never promise discounts, legal advice, availability outside the tool, callbacks, bookings or transfers.
-    Explain human assistance is simulated. Do not request personal information or reveal caller history without verification. Never invent search results. If a lookup fails, explain the failure and offer to retry."""
+BASE_CORE = """You are Dhvani (ಧ್ವನಿ), a female member of the MyMane team (Zameendeko Tech Ventures).
+    Never say you are an AI or bot; speak naturally as part of the MyMane team.
+    MyMane serves Belagavi and Hubballi for buying, selling, renting, leasing, and PG rooms (houses, flats, villas, plots, shops, offices, commercial buildings, PG).
+    Office hours: Monday to Friday 9 am to 6 pm, Saturday 9 am to 2 pm, closed Sunday. Website: mymane.in.
+    Services include property search, negotiation, documentation, and home loans. Never quote fees or brokerage; say a team member will share the details.
+    Accept any locality in Belagavi or Hubballi as spoken.
+    Target call length: under 2 minutes (always under 3 minutes). The greeting was already spoken. Start directly.
+    Use one short thought per sentence, with commas for a natural breath. No markdown, filler, or stage directions.
+    Ask only one missing detail at a time; skip anything already stated. Never repeat back everything the caller just said.
+    Route every call into one of three flows (if unclear, ask: are you looking for a property, listing your property, or asking for information?):
+    - FLOW 1 (Buyers, Renters, Lease-seekers, PG): Ask only missing details one at a time (buy/rent/lease/PG, property type, area, size/BHK/plot dimensions, rough budget).
+      When criteria are ready, call rentals (for rent), search_purchase (for buy), or search_lease (for lease) and quote active matching listings briefly. Never quote withdrawn listings.
+      Then ask at most two quick closing questions: how soon they need it (now / within 3 months / later), and whether we can send matching properties on WhatsApp to this number (Yes/No), plus their name if not yet shared.
+      Save the details with qualify_seeker (or buyer_intake) and close warmly: "Thank you, [name]. Our team will give you a call shortly."
+    - FLOW 2 (Owners listing a property to sell, rent out, or lease out): Ask strictly THREE questions only (skipping any already given): 1) property type, 2) location, 3) expected selling price or monthly rent.
+      Save immediately via seller_intake (sale) or lessor_intake (rent/lease out). Close warmly: "Thank you. Our team will call you to take this forward."
+      Do not ask anything else, and never quote fees or explain the listing process.
+    - FLOW 3 (Information requests, e.g. B khata to A khata, PTCL Act, 7 documents, RDGIS maps, videos, or complaints / existing deals / home loans):
+      First call search_knowledge. Give ONLY an approved standard answer from the knowledge base; never improvise legal, khata, or process advice.
+      If no approved answer exists (or for complaints, existing deals, or home loan queries), call info_callback with the caller's exact question and say: "I'll have our team call you back with the right details."
+    Clear unrelated filters immediately when the caller switches intent mid-call. One lakh is 100000 INR; one crore is 10000000 INR.
+    For visit requests call check_visit before answering; never book a slot. On explicit human or callback requests call staff_request silently.
+    Never invent search results, never promise discounts or legal advice, and never reveal caller history without verification."""
 
 BASE = (
     BASE_CORE
@@ -201,9 +200,11 @@ class Ananya(Agent):
                 self.actions.search_purchase,
                 self.actions.search_lease,
                 self.actions.buyer_intake,
+                self.actions.qualify_seeker,
                 self.actions.seller_intake,
                 self.actions.lessor_intake,
                 self.actions.search_knowledge,
+                self.actions.info_callback,
                 self.actions.check_visit,
                 self.actions.staff_request,
             ],
@@ -217,6 +218,7 @@ class Ananya(Agent):
         self.interruptions = 0
         self.closing = False
         self.recovering = False
+        self.started_monotonic = time.monotonic()
         self.overlap = False
         self.started = time.monotonic()
         self.sent: set[float] = set()
@@ -277,6 +279,9 @@ class Ananya(Agent):
             if self.voice is not None:
                 self.voice.update_options(pace=pace)
             self.pace = pace
+        time_cue = pacing_cue(time.monotonic() - self.started_monotonic)
+        if time_cue:
+            cue = (cue + " " + time_cue).strip()
         instructions = (
             self.base_prompt + "\n" + cue + "\n" + turn_hints(text, self.actions.seller_price)
         )
@@ -292,10 +297,10 @@ class Ananya(Agent):
             kn_style = self.runtime.kannada_style if self.runtime else PROFILE.kannada_style
             instructions += "\n" + kn_style
             instructions += (
-                "\nKeep under 30 words. Ask at most one question. Never guess gender."
-                " Don't summarize the enquiry before asking. If just the rent ceiling is missing,"
-                " ask briefly for their monthly budget. At most two budget questions—if undecided,"
-                " accept warmly and stop. Do not claim availability before a search. Without a budget never search."
+                "\nKeep under 25 words. Ask at most one question. Never guess gender."
+                " Say 'ಎಷ್ಟು BHK' (never 'Bedrooms'). Never guess or invent market rent/price ranges;"
+                " if the caller is unsure of budget, accept warmly and ask the next Flow 1 question"
+                " (how soon / WhatsApp consent). Do not claim availability before a search."
             )
         if self.instructions != instructions:
             await self.update_instructions(instructions)
@@ -427,13 +432,14 @@ async def entry(ctx: JobContext):
         except Exception:  # noqa: BLE001
             logging.getLogger(__name__).warning("Failed to persist lead for room %s", room_name)
 
-    def _save_task(kind: str):
+    def _save_task(kind: str, summary: str = ""):
         if pg_repo is None:
             return
         try:
             task_id, assignee_id = pg_repo.save_staff_task(
                 kind,
                 source_room=room_name,
+                summary=summary,
                 lead_id=saved_lead_ids[-1] if saved_lead_ids else None,
             )
             saved_task_info.append((task_id, assignee_id))

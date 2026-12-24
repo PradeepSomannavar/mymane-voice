@@ -197,14 +197,25 @@ class PostgresInventory:
             )
 
     def save_lead(self, lead: LeadRecord, *, source_room: str = "") -> str:
-        """Persist a captured buyer/seller/lessor lead into PostgreSQL."""
+        """Persist a captured buyer/seller/lessor/seeker lead into PostgreSQL."""
+        extras: list[str] = []
+        if lead.raw_expression:
+            extras.append(lead.raw_expression)
+        if lead.size_text:
+            extras.append(f"size:{lead.size_text}")
+        if lead.timeline:
+            extras.append(f"timeline:{lead.timeline}")
+        if lead.whatsapp_opt_in is not None:
+            extras.append(f"whatsapp:{'yes' if lead.whatsapp_opt_in else 'no'}")
+        if lead.caller_name:
+            extras.append(f"caller:{lead.caller_name}")
         with self._session_factory() as db:
             row = PropertyLead(
                 intent=lead.intent,
                 property_type=lead.property_type,
                 locality=lead.locality,
                 amount_inr=lead.amount_inr,
-                raw_expression=lead.raw_expression,
+                raw_expression=" | ".join(extras),
                 bedrooms=lead.bedrooms,
                 source_room=source_room,
                 status="new",

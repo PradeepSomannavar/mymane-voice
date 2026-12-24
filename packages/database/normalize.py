@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Literal
 
 TransactionKind = Literal["rent", "buy", "lease"]
-PropertyKind = Literal["flat", "house", "plot", "shop", "office"]
+PropertyKind = Literal["flat", "house", "plot", "shop", "office", "pg"]
 
 LOCALITY_ALIASES: dict[str, str] = {
     "tilakwadi": "tilakwadi",
@@ -50,6 +50,29 @@ LOCALITY_ALIASES: dict[str, str] = {
     "udyambag": "udyambag",
     "ಉದ್ಯಮಬಾಗ": "udyambag",
     "उद्यमबाग": "udyambag",
+    "anjaneyanagar": "anjaneya nagar",
+    "ಅಂಜನೇಯನಗರ": "anjaneya nagar",
+    "chidambarnagar": "chidambar nagar",
+    "chougalewadi": "chougalewadi",
+    "ganeshpur": "ganeshpur",
+    "ಗಣೇಶಪುರ": "ganeshpur",
+    "joshimal": "joshi mal",
+    "kakatiroad": "kakati road",
+    "khadebazar": "khade bazar",
+    "lingarajcollegeroad": "lingaraj college road",
+    "majagaon": "majagaon",
+    "navage": "navage",
+    "ramteerthnagar": "ramteerth nagar",
+    "shastrinagar": "shastri nagar",
+    "yellur": "yellur",
+    "yermal": "yellur",
+    "gogteinstitute": "git",
+    "git": "git",
+    "hubballi": "hubballi",
+    "hubli": "hubballi",
+    "ಹುಬ್ಬಳ್ಳಿ": "hubballi",
+    "हुब्बल्ली": "hubballi",
+    "हुबळी": "hubballi",
 }
 
 PROPERTY_ALIASES: dict[str, PropertyKind] = {
@@ -82,6 +105,11 @@ PROPERTY_ALIASES: dict[str, PropertyKind] = {
     "office": "office",
     "ಆಫೀಸ್": "office",
     "ऑफिस": "office",
+    "pg": "pg",
+    "paying guest": "pg",
+    "ಪೀಜಿ": "pg",
+    "ಪಿಜಿ": "pg",
+    "पीजी": "pg",
 }
 
 
