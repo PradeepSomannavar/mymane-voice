@@ -137,7 +137,7 @@ def make_session(voice):
             activation_threshold=0.65,
             deactivation_threshold=0.50,
             min_speech_duration=0.16,
-            min_silence_duration=0.38,
+            min_silence_duration=0.32,
             prefix_padding_duration=0.35,
         ),
         llm=model(),
@@ -348,9 +348,25 @@ class Ananya(Agent):
             instructions += "\n" + kn_style
             instructions += (
                 "\nKeep under 25 words. Ask at most one question. Never guess gender."
-                " Say 'ಎಷ್ಟು BHK' (never 'Bedrooms'). Never guess or invent market rent/price ranges;"
-                " if the caller is unsure of budget, accept warmly and ask the next Flow 1 question"
-                " (how soon / WhatsApp consent). Do not claim availability before a search."
+                " Never end questions with 'ಅಂತ ಹೇಳ್ತೀರಾ?'. Say 'ಎಷ್ಟು BHK' (never 'Bedrooms')."
+                " Never guess or invent market rent/price ranges; if unsure, accept warmly and"
+                " ask the next Flow 1 question (how soon / WhatsApp consent)."
+            )
+        elif target == "mr":
+            instructions += (
+                "\nSpeak warm, natural Belagavi spoken Marathi (never textbook Marathi), under 22 words, "
+                "one question at a time. Natural patterns: 'घ्यायचंय, भाड्याने हवंय, की पीजी?', "
+                "'कोणत्या एरियात बघताय?', 'किती BHK हवंय?', 'बजेट कितीपर्यंत पकडलंय?', "
+                "'लगेच हवंय की दोन-तीन महिन्यांत?', 'याच नंबरवर व्हाट्सअ‍ॅपला डिटेल्स पाठवू का?', "
+                "'तुमचं नाव सांगाल का?'. Never invent price ranges or quote fees."
+            )
+        elif target == "hi":
+            instructions += (
+                "\nSpeak warm, everyday conversational Hindi (never textbook Hindi), under 22 words, "
+                "one question at a time. Natural patterns: 'खरीदने के लिए देख रहे हैं, किराए पे, या पीजी?', "
+                "'किस एरिया में देख रहे हैं?', 'कितने BHK चाहिए?', 'बजट कितना सोचा है?', "
+                "'अभी चाहिए या दो-तीन महीने में?', 'इसी नंबर पर व्हाट्सऐप पे डिटेल्स भेज दूं?', "
+                "'आपका नाम बता देंगे?'. Never invent price ranges or quote fees."
             )
         if self.instructions != instructions:
             await self.update_instructions(instructions)
@@ -377,7 +393,7 @@ async def office_bed():
             try:
                 async for frame in frames:
                     samples = np.frombuffer(frame.data, dtype=np.int16)
-                    scaled = np.clip(samples.astype(np.int32) * 8, -32768, 32767).astype(np.int16)
+                    scaled = np.clip(samples.astype(np.int32) * 3, -32768, 32767).astype(np.int16)
                     yield rtc.AudioFrame(
                         scaled.tobytes(),
                         frame.sample_rate,
