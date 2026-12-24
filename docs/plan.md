@@ -28,7 +28,7 @@ Maintain a private repository with the [decision register](decisions.md), [archi
 
 **Release demonstration.** Sign in, import a synthetic Tilakwadi rental, then call in Kannada asking for a 2BHK below ₹18,000. Switch to English, interrupt the agent and request a human. Check that the correct listing, employee handoff, recording and follow-up appear in one call record. Repeat with an unavailable listing and a busy employee.
 
-**Before customer traffic.** Review privacy and access policies, exercise deletion and restore, check costs and test 5 then 10 concurrent calls for isolation, audio quality and latency. Define acceptable thresholds with the owner from M1 measurements. Document operating limits and a manual route to staff.
+**Before customer traffic.** Review privacy and access policies, exercise deletion and restore, check costs and test 5 then 10 concurrent calls for isolation, audio quality and latency. Define acceptable thresholds with the owner from M1 measurements. Document operating limits and a manual route to staff. See [pre-traffic readiness](pre-traffic-readiness.md).
 
 ## Later releases
 
