@@ -61,3 +61,20 @@ def rates():
     except ValueError:
         return None
     return values if all(math.isfinite(x) and x >= 0 for x in values.values()) else None
+
+
+PLIVO_REQUIRED = (
+    "PLIVO_AUTH_ID",
+    "PLIVO_AUTH_TOKEN",
+    "PLIVO_PHONE_NUMBER",
+    "LIVEKIT_SIP_DOMAIN",
+)
+
+
+def plivo_missing() -> list[str]:
+    return [key for key in PLIVO_REQUIRED if not os.getenv(key, "").strip()]
+
+
+def plivo_allowed_ips() -> list[str]:
+    raw = os.getenv("PLIVO_SIP_ALLOWED_IPS", "")
+    return [part.strip() for part in raw.split(",") if part.strip()]

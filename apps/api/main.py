@@ -3,6 +3,7 @@
 import os
 import time
 from datetime import timedelta
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -16,14 +17,20 @@ from apps.api.calls import router as calls_router
 from apps.api.customers import router as customers_router
 from apps.api.onboarding import router as onboarding_router
 from apps.api.properties import router as properties_router
+from apps.api.telephony import router as telephony_router
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+_allowed_hosts = ["127.0.0.1", "localhost"]
+_public_host = urlsplit(os.getenv("MYMANE_PUBLIC_API_BASE_URL", "").strip()).hostname
+if _public_host and _public_host not in _allowed_hosts:
+    _allowed_hosts.append(_public_host)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=_allowed_hosts)
 app.include_router(onboarding_router)
 app.include_router(properties_router)
 app.include_router(agent_config_router)
 app.include_router(customers_router)
 app.include_router(calls_router)
+app.include_router(telephony_router)
 last_call = -100.0
 LOCAL = os.getenv("MYMANE_LOCAL") == "1" and os.getenv("LIVEKIT_URL") == "ws://127.0.0.1:7880"
 
