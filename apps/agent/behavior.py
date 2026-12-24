@@ -87,6 +87,21 @@ def delivery(text: str) -> tuple[float, str, float]:
     return V.pace, "", 0
 
 
+def pacing_cue(elapsed_seconds: float) -> str:
+    """Keep inbound calls crisp and reliably under 3 minutes (target ~2 minutes)."""
+    if elapsed_seconds >= 165.0:
+        return (
+            "Approaching 3-minute call limit. Do not ask new questions. "
+            "Confirm our team will follow up by phone or WhatsApp and close warmly now."
+        )
+    if elapsed_seconds >= 130.0:
+        return (
+            "Call is over 2 minutes. Ask at most one final closing question "
+            "(timeline, WhatsApp consent, or caller name) and prepare to close warmly."
+        )
+    return ""
+
+
 async def quiet_tool_turn(stream, max_buffer: int = 24):
     """After an interruption, suppress speculative narration if a tool call arrives promptly."""
     pending = []
