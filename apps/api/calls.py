@@ -348,9 +348,7 @@ def list_call_records(
     leads_map = (
         {
             lead.id: lead
-            for lead in db.scalars(
-                select(PropertyLead).where(PropertyLead.id.in_(lead_ids))
-            ).all()
+            for lead in db.scalars(select(PropertyLead).where(PropertyLead.id.in_(lead_ids))).all()
         }
         if lead_ids
         else {}

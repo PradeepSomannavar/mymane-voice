@@ -70,8 +70,7 @@ def test_make_tts_and_stt_switch_between_sarvam_and_elevenlabs(monkeypatch):
     el_tts.reset_mock()
     monkeypatch.setenv("TTS_PROVIDER", "sarvam")
     assert (
-        main.make_tts("eleven_v3", "chaitra_kn_conversation", 1.05, "kn", from_db=True)
-        == "EL_TTS"
+        main.make_tts("eleven_v3", "chaitra_kn_conversation", 1.05, "kn", from_db=True) == "EL_TTS"
     )
     el_tts.assert_called_with(
         voice_id="voice123",
