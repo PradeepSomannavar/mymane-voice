@@ -351,16 +351,21 @@ class Ananya(Agent):
                 "Keep proper names accurate. Only the selected language controls replies, "
                 "regardless of the language of previous messages or the latest enquiry."
             )
-        if target == "kn":
+        effective_lang = (
+            target
+            or self.locked
+            or (self.runtime.fallback_language if self.runtime else PROFILE.fallback_language)
+        )
+        if effective_lang == "kn":
             kn_style = self.runtime.kannada_style if self.runtime else PROFILE.kannada_style
             instructions += "\n" + kn_style
             instructions += (
-                "\nKeep under 25 words. Ask at most one question. Never guess gender."
-                " Never end questions with 'ಅಂತ ಹೇಳ್ತೀರಾ?'. Say 'ಎಷ್ಟು BHK' (never 'Bedrooms')."
+                "\nKeep under 20 words. Ask at most one question. Never guess gender."
+                " Never end questions with 'ಅಂತ ಹೇಳ್ತೀರಾ?'. Say 'ಎಷ್ಟ್ ಬಿಎಚ್‌ಕೆ' (never 'Bedrooms')."
                 " Never guess or invent market rent/price ranges; if unsure, accept warmly and"
-                " ask the next Flow 1 question (how soon / WhatsApp consent)."
+                " ask the next Flow 1 question (urgency / WhatsApp consent)."
             )
-        elif target == "mr":
+        elif effective_lang == "mr":
             instructions += (
                 "\nSpeak warm, natural Belagavi spoken Marathi (never textbook Marathi), under 22 words, "
                 "one question at a time. Natural patterns: 'घ्यायचंय, भाड्याने हवंय, की पीजी?', "
