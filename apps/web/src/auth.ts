@@ -16,6 +16,35 @@ export type AuthSession = {
   sessionToken: string;
 };
 
+const SESSION_KEY = "mymane-owner-session";
+
+export function loadSavedSession(): AuthSession | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AuthSession>;
+    if (parsed?.sessionToken && parsed?.employee?.id) {
+      return parsed as AuthSession;
+    }
+  } catch {
+    // Ignore corrupted storage entries.
+  }
+  return null;
+}
+
+export function persistSession(session: AuthSession | null) {
+  try {
+    if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    else localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // Ignore storage quota / privacy-mode errors.
+  }
+}
+
+export function fetchMe(token: string) {
+  return apiJson<{ employee: EmployeeProfile }>("/api/auth/me", { token });
+}
+
 export function normalizeTheme(
   value: string | null | undefined,
 ): ThemePreference {
