@@ -46,7 +46,7 @@ def test_dispatch_and_metrics(monkeypatch):
             SimpleNamespace(items=[]), SimpleNamespace(text_content="My budget is 20000")
         )
         assert agent.locked == "kn"
-        session.say.assert_awaited_once_with("ನಮಸ್ಕಾರ, ಮೈ ಮನೆ ಟೀಮ್ ಇಂದ ಧ್ವನಿ ಮಾತಾಡ್ತಿದ್ದೀನಿ. ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?")
+        session.say.assert_awaited_once_with("ನಮಸ್ಕಾರ, ಮೈ ಮನೆ ಟೀಮ್ ಇಂದ ಧ್ವನಿ ಮಾತಾಡ್ತಿದ್ದೀನಿ, ಹೇಗೆ ಹೆಲ್ಪ್ ಮಾಡಲಿ?")
         item = SimpleNamespace(
             type="message",
             role="assistant",

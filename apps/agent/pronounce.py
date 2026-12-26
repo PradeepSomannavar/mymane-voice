@@ -394,6 +394,13 @@ def spoken(text: str, lang: str) -> str:
         return n + " " + ("BHK" if suffix == "bhk" else unit[5])
 
     if lang == "kn":
+        # Preserve Kannada case suffixes attached to ಲಕ್ಷ / ಕೋಟಿ (e.g. '₹68 ಲಕ್ಷಕ್ಕೆ' -> 'ಅರವತ್ತೆಂಟು ಲಕ್ಷಕ್ಕೆ').
+        text = re.sub(
+            r"(?:₹|\bINR\b|\bRs\.?)\s*(\d{1,3})\s*(ಲಕ್ಷ|ಕೋಟಿ)(ಕ್ಕೆ|ಗೆ|ದ|ದಿಂದ|ದಲ್ಲಿ|ನ|ವರೆಗೆ)",
+            lambda m: f"{number(int(m[1]), lang)} {m[2]}{m[3]}",
+            text,
+            flags=re.IGNORECASE,
+        )
         # Keep the Kannada case ending attached to the spoken final letter.
         text = re.sub(
             r"(?<![\w.,])([1-9])\s*(?:bhk|ಬಿ[. ]*(?:ಎಚ್|ಹೆಚ್)[‌ .]*ಕೆ)(?:‌|-)?(ಗೆ|ನಲ್ಲಿ|ಯಲ್ಲಿ|ನ|ಗಾಗಿ)?(?![a-z0-9])",
