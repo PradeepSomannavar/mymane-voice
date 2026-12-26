@@ -39,6 +39,9 @@ import {
   type Usage,
 } from "./trial";
 import {
+  fetchMe,
+  loadSavedSession,
+  persistSession,
   resolveEmployeeTheme,
   saveEmployeeTheme,
   type AuthSession,
@@ -47,7 +50,6 @@ import {
 import { AgentConfigPanel } from "./AgentConfigPanel";
 import { CallHistoryPanel } from "./CallHistoryPanel";
 import { DashboardPanel } from "./DashboardPanel";
-import { Orb } from "./Orb";
 import { OwnerDashboard } from "./OwnerDashboard";
 import { PropertiesPanel } from "./PropertiesPanel";
 import type { createCall } from "./room";
@@ -70,6 +72,29 @@ type HistoryEntry = {
   duration: number;
 };
 
+const WAVE_WEIGHTS = [
+  0.22, 0.36, 0.55, 0.42, 0.72, 0.9, 0.64, 0.48, 0.86, 1.0, 0.78, 0.58, 0.94,
+  0.82, 0.62, 0.88, 0.96, 0.7, 0.5, 0.84, 0.66, 0.44, 0.58, 0.34, 0.24,
+];
+
+function Waveform({ active, level }: { active: boolean; level: number }) {
+  const energy = active ? Math.min(1, 0.32 + level * 1.6) : 0.16;
+  return (
+    <div className="waveform" aria-hidden>
+      {WAVE_WEIGHTS.map((w, i) => (
+        <span
+          key={i}
+          className="wave-bar"
+          style={{
+            height: `${Math.max(8, Math.round(w * energy * 54))}px`,
+            opacity: active ? 0.45 + w * 0.55 : 0.22,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
 function App() {
   const [probe, setProbe] = useState("");
   async function checkLocalAudio() {
@@ -87,10 +112,15 @@ function App() {
     }
   }
 
-  const [theme, setTheme] = useState<ThemePreference>(() =>
-    resolveEmployeeTheme(null, localStorage.getItem("trial-theme")),
+  const [authSession, setAuthSession] = useState<AuthSession | null>(() =>
+    loadSavedSession(),
   );
-  const [authSession, setAuthSession] = useState<AuthSession | null>(null);
+  const [theme, setTheme] = useState<ThemePreference>(() =>
+    resolveEmployeeTheme(
+      loadSavedSession()?.employee,
+      localStorage.getItem("trial-theme"),
+    ),
+  );
   const [activeView, setActiveView] = useState<ActiveView>("dashboard");
   const [live, setLive] = useState(false);
   const [status, setStatus] = useState<ExtendedStatus>();
@@ -132,6 +162,20 @@ function App() {
 
   useEffect(() => {
     refresh();
+    const saved = loadSavedSession();
+    if (saved) {
+      fetchMe(saved.sessionToken)
+        .then((res) => {
+          const updated = { ...saved, employee: res.employee };
+          setAuthSession(updated);
+          persistSession(updated);
+          setTheme(resolveEmployeeTheme(res.employee, "Light"));
+        })
+        .catch(() => {
+          setAuthSession(null);
+          persistSession(null);
+        });
+    }
     return () => {
       call.current?.close();
       window.speechSynthesis?.cancel();
@@ -352,7 +396,7 @@ function App() {
     ["playground", "Voice", AudioLines],
     ["calls", "Calls", History],
     ["properties", "Properties", Building2],
-    ["config", "AI & Leads", SlidersHorizontal],
+    ["config", "AI Settings", SlidersHorizontal],
     ["account", authSession ? "Account" : "Sign in", Users],
   ];
 
@@ -468,10 +512,12 @@ function App() {
               session={authSession}
               onSignedIn={(next) => {
                 setAuthSession(next);
+                persistSession(next);
                 setTheme(resolveEmployeeTheme(next.employee, "Light"));
               }}
               onSignedOut={() => {
                 setAuthSession(null);
+                persistSession(null);
                 setTheme(
                   resolveEmployeeTheme(
                     null,
@@ -484,11 +530,11 @@ function App() {
         )}
 
         {activeView === "playground" && (
-          <div className="canvas-wide page">
+          <div className="canvas-inner page">
             <div className="page-head">
               <div>
-                <h1>Voice playground</h1>
-                <p>Talk with Dhvani live or play a scripted sample call.</p>
+                <h1>Voice studio</h1>
+                <p>Live microphone testing and scripted demo calls.</p>
               </div>
               <div className="seg">
                 {["Sample call", "Live mic"].map((text, i) => (
@@ -514,105 +560,14 @@ function App() {
 
             {notice && <div role="alert">{notice}</div>}
 
-            <div className="voice-grid">
-              <div className="card stage-card">
-                <div className="stage-top">
-                  <span className="ws-badge">
-                    <i
-                      className={`dot ${running && !paused ? "online" : ""}`}
-                    />
-                    {paused ? "Paused" : ready}
-                  </span>
-                  <span className="ws-badge ws-badge-accent">
-                    {live ? "Auto-detect" : scenario.lang}
-                  </span>
-                </div>
+            <div className="studio-card">
+              <div className="studio-top">
+                <span className="ws-badge">
+                  <i className={`dot ${running && !paused ? "online" : ""}`} />
+                  {paused ? "Paused" : ready}
+                </span>
 
-                <div className="stage-center">
-                  <Orb active={running && !paused} level={level} />
-                  <h2>Dhvani</h2>
-                  <p role="status">
-                    {live &&
-                    running &&
-                    !mute &&
-                    speechStart != null &&
-                    elapsed - speechStart >= 10
-                      ? "Continuous speech detected. Pause or mute briefly."
-                      : "MyMane Voice Receptionist"}
-                  </p>
-
-                  <div className="stage-controls">
-                    {running && (
-                      <button
-                        type="button"
-                        title={mute ? "Unmute" : "Mute"}
-                        className="btn btn-secondary"
-                        disabled={live && phase !== "Connected"}
-                        onClick={silence}
-                      >
-                        {live ? (
-                          mute ? (
-                            <MicOff />
-                          ) : (
-                            <Mic />
-                          )
-                        ) : mute ? (
-                          <VolumeX />
-                        ) : (
-                          <Volume2 />
-                        )}
-                      </button>
-                    )}
-
-                    {!running ? (
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        onClick={start}
-                      >
-                        {live ? (
-                          canLive ? (
-                            <Phone />
-                          ) : (
-                            <Settings2 />
-                          )
-                        ) : (
-                          <Play fill="currentColor" />
-                        )}
-                        {live
-                          ? canLive
-                            ? "Start live call"
-                            : "Set up live mic"
-                          : phase === "Ended"
-                            ? "Replay sample"
-                            : "Play sample call"}
-                      </button>
-                    ) : (
-                      <>
-                        {!live && (
-                          <button
-                            type="button"
-                            className="btn btn-primary"
-                            onClick={togglePause}
-                          >
-                            {paused ? <Play /> : <Pause />}
-                            {paused ? "Resume" : "Pause"}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="btn btn-danger"
-                          onClick={() => stop()}
-                        >
-                          <PhoneOff />
-                          End call
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                <div className="metrics-strip">
+                <div className="studio-telemetry">
                   <span>
                     <Clock3 />
                     <b>{clock(elapsed)}</b>
@@ -625,6 +580,11 @@ function App() {
                     <IndianRupee />
                     <b>{price}</b>
                   </span>
+                  <span className="ws-badge ws-badge-accent">
+                    {live
+                      ? `${status?.ttsProvider || "sarvam"} · ${status?.model || "—"}`
+                      : scenario.lang}
+                  </span>
                   {live && isolation && (
                     <span className="ws-badge ws-badge-good">
                       {isolation.active ? isolation.mode : "Isolation off"}
@@ -633,90 +593,176 @@ function App() {
                 </div>
               </div>
 
-              <div className="card transcript-card">
-                <div className="card-head">
-                  <h3>
-                    <MessageSquareText />
-                    Transcript
-                    <span className="ws-badge">{lines.length}</span>
-                  </h3>
-                  <div className="page-actions">
-                    {!live && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        style={{
-                          height: 30,
-                          fontSize: 12.5,
-                          padding: "0 11px",
-                        }}
-                        disabled={running}
-                        onClick={() => setPanel("Scenarios")}
-                      >
-                        {scenario.name}
-                        <ChevronDown />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="btn btn-ghost"
-                      disabled={!lines.length}
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(
-                            lines
-                              .map(
-                                (x) => `${clock(x.time)} ${x.role}: ${x.text}`,
-                              )
-                              .join("\n"),
-                          );
-                          copy(true);
-                          setTimeout(() => copy(false), 1600);
-                        } catch {
-                          warn("Clipboard blocked. Select text to copy.");
-                        }
-                      }}
-                    >
-                      {copied ? <Check /> : <Copy />}
-                      {copied ? "Copied" : "Copy"}
-                    </button>
-                  </div>
+              <div className="studio-stage">
+                <Waveform active={running && !paused} level={level} />
+
+                <div className="studio-caption">
+                  <strong>Dhvani</strong>
+                  <small role="status">
+                    {live &&
+                    running &&
+                    !mute &&
+                    speechStart != null &&
+                    elapsed - speechStart >= 10
+                      ? "Continuous speech detected. Pause or mute briefly."
+                      : running
+                        ? paused
+                          ? "Call paused"
+                          : live
+                            ? "Listening live…"
+                            : "Playing sample conversation…"
+                        : "MyMane Voice Receptionist"}
+                  </small>
                 </div>
 
-                <div ref={list} className="chat-scroll" aria-live="polite">
-                  {lines.length ? (
-                    lines.map((line, i) => (
-                      <div
-                        key={i}
-                        className={`chat-msg ${line.role === "user" ? "caller" : "agent"}`}
-                      >
-                        <div className="chat-meta">
-                          <b>
-                            {line.role === "user"
-                              ? live
-                                ? "You"
-                                : "Caller"
-                              : line.role === "trial"
-                                ? "Tool"
-                                : "Dhvani"}
-                          </b>
-                          <span>{clock(line.time)}</span>
-                        </div>
-                        <div className="chat-bubble">{line.text}</div>
-                      </div>
-                    ))
+                <div className="studio-dock">
+                  {!live && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={running}
+                      onClick={() => setPanel("Scenarios")}
+                    >
+                      {scenario.name}
+                      <ChevronDown />
+                    </button>
+                  )}
+
+                  {running && (
+                    <button
+                      type="button"
+                      title={mute ? "Unmute" : "Mute"}
+                      className="btn btn-secondary"
+                      disabled={live && phase !== "Connected"}
+                      onClick={silence}
+                    >
+                      {live ? (
+                        mute ? (
+                          <MicOff />
+                        ) : (
+                          <Mic />
+                        )
+                      ) : mute ? (
+                        <VolumeX />
+                      ) : (
+                        <Volume2 />
+                      )}
+                      {mute ? "Unmute" : "Mute"}
+                    </button>
+                  )}
+
+                  {!running ? (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={start}
+                    >
+                      {live ? (
+                        canLive ? (
+                          <Phone />
+                        ) : (
+                          <Settings2 />
+                        )
+                      ) : (
+                        <Play fill="currentColor" />
+                      )}
+                      {live
+                        ? canLive
+                          ? "Start live call"
+                          : "Set up live mic"
+                        : phase === "Ended"
+                          ? "Replay sample"
+                          : "Play sample call"}
+                    </button>
                   ) : (
-                    <div className="empty-state">
-                      <MessageSquareText />
-                      <h3>No messages yet</h3>
-                      <p>
-                        {live
-                          ? "Start a live call and speak to Dhvani."
-                          : "Start a sample call to hear a demo conversation."}
-                      </p>
-                    </div>
+                    <>
+                      {!live && (
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          onClick={togglePause}
+                        >
+                          {paused ? <Play /> : <Pause />}
+                          {paused ? "Resume" : "Pause"}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        onClick={() => stop()}
+                      >
+                        <PhoneOff />
+                        End call
+                      </button>
+                    </>
                   )}
                 </div>
+              </div>
+            </div>
+
+            <div className="card transcript-studio">
+              <div className="card-head">
+                <h3>
+                  <MessageSquareText />
+                  Transcript
+                  <span className="ws-badge">{lines.length}</span>
+                </h3>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={!lines.length}
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(
+                        lines
+                          .map((x) => `${clock(x.time)} ${x.role}: ${x.text}`)
+                          .join("\n"),
+                      );
+                      copy(true);
+                      setTimeout(() => copy(false), 1600);
+                    } catch {
+                      warn("Clipboard blocked. Select text to copy.");
+                    }
+                  }}
+                >
+                  {copied ? <Check /> : <Copy />}
+                  {copied ? "Copied" : "Copy"}
+                </button>
+              </div>
+
+              <div ref={list} className="chat-scroll" aria-live="polite">
+                {lines.length ? (
+                  lines.map((line, i) => (
+                    <div
+                      key={i}
+                      className={`chat-msg ${line.role === "user" ? "caller" : "agent"}`}
+                    >
+                      <div className="chat-meta">
+                        <b>
+                          {line.role === "user"
+                            ? live
+                              ? "You"
+                              : "Caller"
+                            : line.role === "trial"
+                              ? "Tool"
+                              : "Dhvani"}
+                        </b>
+                        <span>{clock(line.time)}</span>
+                      </div>
+                      <div className="chat-bubble">{line.text}</div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="empty-state">
+                    <MessageSquareText />
+                    <h3>No messages yet</h3>
+                    <p>
+                      {live
+                        ? "Start a live call and speak to Dhvani."
+                        : "Start a sample call to hear a demo conversation."}
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           </div>

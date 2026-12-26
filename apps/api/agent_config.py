@@ -50,6 +50,7 @@ def _default_config_dict() -> dict[str, Any]:
     path = app_config.ROOT / "apps" / "agent" / "ananya.json"
     raw = json.loads(path.read_text(encoding="utf-8"))
     voice = raw["voice"]
+    use_eleven = app_config.tts_provider() == "elevenlabs"
     return {
         "id": None,
         "version": 0,
@@ -58,8 +59,8 @@ def _default_config_dict() -> dict[str, Any]:
         "greeting": raw["greeting"],
         "fallbackLanguage": raw["fallback_language"],
         "officeVolume": raw["office_volume"],
-        "voiceModel": voice["model"],
-        "voiceSpeaker": voice["speaker"],
+        "voiceModel": app_config.elevenlabs_tts_model() if use_eleven else voice["model"],
+        "voiceSpeaker": app_config.elevenlabs_voice_id() if use_eleven else voice["speaker"],
         "voicePace": voice["pace"],
         "kannadaStyle": raw.get("kannada_style", ""),
         "personality": raw["personality"],

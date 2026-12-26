@@ -430,6 +430,8 @@ def spoken(text: str, lang: str) -> str:
         text = re.sub(r"ಹಿಂದುವಾರಿ|ಹಿಂದ್‌?ವಾಡಿ", "ಹಿಂದವಾಡಿ", text)
         text = re.sub(r"ಫ್ಲಾಟ್‌?ಗಳು", "ಫ್ಲಾಟ್", text)
         text = re.sub(r"ಸಿಗುತ್ತಿವೆ", "ಇದೆ", text)
+        text = re.sub(r"ಹೊಂದುವ\s+ಆಯ್ಕೆಗಳು", "ಒಳ್ಳೇ ಆಪ್ಷನ್", text)
+        text = re.sub(r"ಕಳಿಸುತ್ತೇವೆ", "ಕಳಿಸ್ತೀವಿ", text)
         text = re.sub(r"\bಎಷ್ಟು\s+ಬಿಎಚ್‌ಕೆ", "ಎಷ್ಟ್ ಬಿಎಚ್‌ಕೆ", text)
         text = re.sub(r"\s+ಅಂತ\s+ಹೇಳ್ತೀರಾ\s*\?", "?", text)
     return text
