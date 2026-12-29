@@ -27,6 +27,7 @@ STREAM_SAMPLE_RATE = 16000
 STREAM_CHANNELS = 1
 FRAME_SAMPLES = 320  # 20 ms at 16 kHz
 FRAME_BYTES = FRAME_SAMPLES * 2  # int16 mono = 640 bytes
+OUTBOUND_BATCH_BYTES = FRAME_BYTES * 2  # 40 ms chunks = 1280 bytes (4x fewer WS frames)
 STREAM_TOKEN_TTL_SECONDS = 120
 _SAFE_UUID = re.compile(r"[^A-Za-z0-9_-]+")
 
@@ -137,6 +138,7 @@ async def plivo_audio_stream(
             sample_rate=STREAM_SAMPLE_RATE,
             num_channels=STREAM_CHANNELS,
         )
+        out_buf = bytearray()
         try:
             async for event in audio_stream:
                 if ws_closed.is_set():
@@ -144,13 +146,28 @@ async def plivo_audio_stream(
                 pcm_bytes = bytes(event.frame.data)
                 if not pcm_bytes:
                     continue
-                payload_b64 = base64.b64encode(pcm_bytes).decode("ascii")
-                msg: dict[str, Any] = {
+                out_buf.extend(pcm_bytes)
+                while len(out_buf) >= OUTBOUND_BATCH_BYTES:
+                    chunk = bytes(out_buf[:OUTBOUND_BATCH_BYTES])
+                    del out_buf[:OUTBOUND_BATCH_BYTES]
+                    msg: dict[str, Any] = {
+                        "event": "playAudio",
+                        "media": {
+                            "contentType": "audio/x-l16",
+                            "sampleRate": STREAM_SAMPLE_RATE,
+                            "payload": base64.b64encode(chunk).decode("ascii"),
+                        },
+                    }
+                    if stream_id_box[0]:
+                        msg["streamId"] = stream_id_box[0]
+                    await websocket.send_text(json.dumps(msg))
+            if out_buf and not ws_closed.is_set():
+                msg = {
                     "event": "playAudio",
                     "media": {
                         "contentType": "audio/x-l16",
                         "sampleRate": STREAM_SAMPLE_RATE,
-                        "payload": payload_b64,
+                        "payload": base64.b64encode(bytes(out_buf)).decode("ascii"),
                     },
                 }
                 if stream_id_box[0]:
@@ -173,6 +190,13 @@ async def plivo_audio_stream(
             task = asyncio.create_task(_forward_agent_track(track))
             outbound_tasks.add(task)
             task.add_done_callback(outbound_tasks.discard)
+
+    @room.on("participant_disconnected")
+    def _on_agent_left(_participant: rtc.RemoteParticipant) -> None:
+        # When Dhvani ends the call (end_call tool or 3-min cap), close Plivo WS to hang up.
+        if not ws_closed.is_set():
+            ws_closed.set()
+            asyncio.create_task(websocket.close(code=1000, reason="Call ended by agent"))
 
     pcm_buf = bytearray()
     try:
