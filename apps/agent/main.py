@@ -174,12 +174,13 @@ def make_session(voice):
         user_away_timeout=None,
         stt=make_stt(),
         tts=voice,
-        # Require sustained speech, retain the onset and release short noise tails.
+        # Require sustained speech, retain the onset, and allow brief natural breaths
+        # (0.55s) so opening greetings like 'Namaskara...' don't split into two turns.
         vad=silero.VAD.load(
             activation_threshold=0.72,
             deactivation_threshold=0.52,
             min_speech_duration=0.22,
-            min_silence_duration=0.35,
+            min_silence_duration=0.55,
             prefix_padding_duration=0.35,
         ),
         llm=model(),
@@ -414,10 +415,11 @@ class Ananya(Agent):
             kn_style = self.runtime.kannada_style if self.runtime else PROFILE.kannada_style
             instructions += "\n" + kn_style
             instructions += (
-                "\nKeep normal turns crisp (under 22 words, one question at a time) with a short"
-                " warm acknowledgment; NEVER re-ask any detail the caller already gave. Never guess"
-                " gender or invent price ranges. Never say casual 'Bye' or 'ಬೈ' or textbook"
-                " 'ಧನ್ಯವಾದ' — always close with a 1-sentence recap + 'ನಮಸ್ಕಾರ' and call end_call."
+                "\nStrictly ONE short question per turn (under 20 words). NEVER ask two questions"
+                " in one turn, NEVER re-ask details already given, NEVER use tech jargon"
+                " ('ಆಕ್ಟಿವ್ ಲಿಸ್ಟಿಂಗ್ ಮ್ಯಾಚ್ ಆಗಿಲ್ಲ') or textbook 'ಹಾಗೂ'/'ತಿಳಿಸುತ್ತಾರೆ'/'ಧನ್ಯವಾದ'"
+                " or casual 'Bye'/'ಬೈ'. At closing, do NOT repeat/summarize details — give one"
+                " short warm closing greeting with 'ನಮಸ್ಕಾರ' and immediately call end_call."
             )
         elif effective_lang == "mr":
             instructions += (
