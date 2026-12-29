@@ -5,9 +5,11 @@ from __future__ import annotations
 import json
 import secrets
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
@@ -32,6 +34,22 @@ from packages.database.models import (
 
 DEFAULT_RETENTION_DAYS = 90
 PLAYBACK_GRANT_TTL_SECONDS = 300
+# Short-lived playback grants issued by POST /api/calls/{call_id}/recording/playback.
+# Maps grant_token -> (call_id, expires_at_utc).
+_PLAYBACK_GRANTS: dict[str, tuple[str, datetime]] = {}
+
+
+def _resolve_recording_file(storage_key: str) -> Path | None:
+    if not storage_key:
+        return None
+    root = config.recordings_dir().resolve()
+    candidate = (root / Path(storage_key).name).resolve()
+    try:
+        candidate.relative_to(root)
+    except ValueError:
+        return None
+    return candidate if candidate.is_file() else None
+
 
 CallDirection = Literal["inbound", "outbound", "browser_trial"]
 LanguageCode = Literal["kn", "en", "hi", "mr"]
@@ -449,6 +467,11 @@ def authorize_recording_playback(
 
     grant_expires = now + timedelta(seconds=PLAYBACK_GRANT_TTL_SECONDS)
     grant_token = secrets.token_urlsafe(24)
+    # Prune expired tokens before adding a new grant.
+    expired_keys = [k for k, (_, exp) in _PLAYBACK_GRANTS.items() if exp <= now]
+    for k in expired_keys:
+        _PLAYBACK_GRANTS.pop(k, None)
+    _PLAYBACK_GRANTS[grant_token] = (call.id, grant_expires)
     _record_audit(
         db,
         "recording.playback_granted",
@@ -462,10 +485,47 @@ def authorize_recording_playback(
         "recordingId": rec.id,
         "authorized": True,
         "grantToken": grant_token,
+        "streamUrl": f"/api/calls/{call.id}/recording/stream?grant={grant_token}",
         "expiresAt": grant_expires.isoformat(),
         "contentType": rec.content_type,
         "durationSeconds": rec.duration_seconds,
     }
+
+
+@router.get("/api/calls/{call_id}/recording/stream")
+def stream_call_recording(
+    call_id: str,
+    db: DbDep,
+    now: NowDep,
+    grant: str = Query(min_length=8),
+) -> FileResponse:
+    """Stream a private call recording using a short-lived RBAC playback grant."""
+    entry = _PLAYBACK_GRANTS.get(grant)
+    if entry is None:
+        raise HTTPException(403, "Invalid or expired playback grant.")
+    granted_call_id, expires_at = entry
+    if granted_call_id != call_id or expires_at <= now:
+        _PLAYBACK_GRANTS.pop(grant, None)
+        raise HTTPException(403, "Invalid or expired playback grant.")
+
+    call = db.get(CallRecord, call_id)
+    if call is None or call.recording is None:
+        raise HTTPException(404, "Recording not found for this call.")
+
+    rec = call.recording
+    if rec.deleted_at is not None or _as_utc(rec.expires_at) <= now or not rec.storage_key:
+        raise HTTPException(410, "Call recording has expired and is no longer available.")
+
+    file_path = _resolve_recording_file(rec.storage_key)
+    if file_path is None:
+        raise HTTPException(404, "Recording audio file is not available on disk.")
+
+    return FileResponse(
+        path=file_path,
+        media_type=rec.content_type,
+        filename=file_path.name,
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.post("/api/recordings/expire")
@@ -479,6 +539,9 @@ def expire_recordings(
     purged_ids: list[str] = []
     for rec in candidates:
         if _as_utc(rec.expires_at) <= now:
+            file_path = _resolve_recording_file(rec.storage_key)
+            if file_path is not None:
+                file_path.unlink(missing_ok=True)
             rec.deleted_at = now
             rec.storage_key = ""
             purged_ids.append(rec.id)

@@ -18,6 +18,16 @@ DEFAULT_ELEVENLABS_VOICE_ID = "1qEiC6qsybMkmnNdVMbK"
 DEFAULT_ELEVENLABS_TTS_MODEL = "eleven_v3"
 
 
+def llm_reasoning_effort() -> str | None:
+    raw = os.getenv("LLM_REASONING_EFFORT", "").strip().lower()
+    if raw:
+        return raw
+    m = MODEL.strip().lower()
+    if m.startswith(("gpt-6", "gpt-5", "o1", "o3", "o4")):
+        return "none"
+    return None
+
+
 def tts_provider() -> str:
     raw = os.getenv("TTS_PROVIDER", "sarvam").strip().lower()
     return raw if raw in VOICE_PROVIDERS else "invalid"
@@ -50,6 +60,13 @@ def voice_isolator_dir() -> Path:
     if custom:
         return Path(custom)
     return ROOT / ".local" / "voice-isolator" / VOICE_ISOLATOR_REVISION
+
+
+def recordings_dir() -> Path:
+    custom = os.getenv("MYMANE_RECORDINGS_DIR", "").strip()
+    if custom:
+        return Path(custom)
+    return ROOT / "recordings"
 
 
 def voice_isolator_ready(model_dir: Path | None = None, mode: str | None = None) -> bool:

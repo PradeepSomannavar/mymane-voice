@@ -25,6 +25,13 @@ from livekit.agents.utils.audio import audio_frames_from_file
 from livekit.plugins import elevenlabs, openai, sarvam, silero
 from livekit.rtc.participant import PublishTrackError
 
+try:
+    import importlib
+
+    importlib.import_module("openai.lib.streaming")
+except Exception as exc:  # noqa: BLE001
+    logging.getLogger(__name__).debug("Optional openai.lib.streaming preload skipped: %s", exc)
+
 from apps import config
 from apps.agent.behavior import (
     ACK,
@@ -47,6 +54,7 @@ from apps.agent.language import NAMES, resolve_language
 from apps.agent.pg_inventory import PostgresInventory, RuntimeAgentConfig
 from apps.agent.profile import PROFILE
 from apps.agent.pronounce import speech_chunks
+from apps.agent.recorder import CallAudioRecorder
 from apps.agent.trial import TrialActions
 from packages.database.session import create_session_factory, database_url, get_engine
 
@@ -57,10 +65,32 @@ def model():
     if config.PROVIDER == "sarvam":
         return sarvam.LLM(model=config.MODEL, base_url="https://api.sarvam.ai/v2")
     if config.PROVIDER == "openai":
+        effort = config.llm_reasoning_effort()
+        if effort:
+            return openai.LLM(model=config.MODEL, reasoning_effort=effort)
         return openai.LLM(model=config.MODEL)
     return openai.LLM(
         model=config.MODEL, base_url=os.environ["LLM_BASE_URL"], api_key=os.environ["LLM_API_KEY"]
     )
+
+
+ELEVENLABS_KEYTERMS = [
+    "Belagavi",
+    "Hubballi",
+    "Tilakwadi",
+    "Bhagya Nagar",
+    "Sadashiv Nagar",
+    "Hanuman Nagar",
+    "Hindwadi",
+    "Shahapur",
+    "Angol",
+    "Vadgaon",
+    "Udyambag",
+    "Kanabargi",
+    "BHK",
+    "PG",
+    "MyMane",
+]
 
 
 def make_stt():
@@ -68,7 +98,15 @@ def make_stt():
         return elevenlabs.STT(
             api_key=config.elevenlabs_api_key(),
             model="scribe_v2_realtime",
-            include_language_detection=True,
+            language_code=PROFILE.fallback_language,
+            keyterms=ELEVENLABS_KEYTERMS,
+            commit_strategy="vad",
+            server_vad={
+                "vad_silence_threshold_secs": 0.45,
+                "min_speech_duration_ms": 100,
+            },
+            include_timestamps=False,
+            include_language_detection=False,
         )
     return sarvam.STT(language="unknown")
 
@@ -99,12 +137,9 @@ def make_tts(
             model=model_id,
             api_key=config.elevenlabs_api_key(),
             language=fallback_lang,
-            streaming_latency=3,
             voice_settings=elevenlabs.VoiceSettings(
                 stability=0.5,
                 similarity_boost=0.75,
-                speed=1.02,
-                use_speaker_boost=True,
             ),
         )
     return sarvam.TTS(
@@ -128,10 +163,10 @@ def make_session(voice):
             "interruption": {
                 "mode": "vad",
                 "enabled": True,
-                "min_duration": T.interrupt,
-                # Sarvam may only finalize words after several seconds. Pause on voice,
-                # then let false-interruption recovery resume unconfirmed speech.
-                "min_words": 0,
+                "min_duration": max(T.interrupt, 0.45),
+                # Require real spoken words before interrupting so breaths, clicks,
+                # or background noise never chop off Dhvani mid-sentence.
+                "min_words": 2,
                 "resume_false_interruption": True,
                 "false_interruption_timeout": T.resume,
             },
@@ -141,10 +176,10 @@ def make_session(voice):
         tts=voice,
         # Require sustained speech, retain the onset and release short noise tails.
         vad=silero.VAD.load(
-            activation_threshold=0.65,
-            deactivation_threshold=0.50,
-            min_speech_duration=0.16,
-            min_silence_duration=0.32,
+            activation_threshold=0.72,
+            deactivation_threshold=0.52,
+            min_speech_duration=0.22,
+            min_silence_duration=0.35,
             prefix_padding_duration=0.35,
         ),
         llm=model(),
@@ -238,8 +273,10 @@ class Ananya(Agent):
         lead_sink=None,
         knowledge_lookup=None,
         task_sink=None,
+        recorder: CallAudioRecorder | None = None,
     ) -> None:
         self.runtime = runtime
+        self.recorder = recorder
         self.base_prompt = _build_base(runtime)
         kwargs: dict = {}
         if repository is not None:
@@ -284,7 +321,18 @@ class Ananya(Agent):
     async def stt_node(self, audio, model_settings):
         from livekit.agents import stt
 
-        async for event in Agent.default.stt_node(self, audio, model_settings):
+        source = audio
+        if self.recorder is not None:
+            rec = self.recorder
+
+            async def _tap():
+                async for frame in audio:
+                    rec.record_caller_frame(frame)
+                    yield frame
+
+            source = _tap()
+
+        async for event in Agent.default.stt_node(self, source, model_settings):
             if (
                 event.type
                 in (stt.SpeechEventType.INTERIM_TRANSCRIPT, stt.SpeechEventType.FINAL_TRANSCRIPT)
@@ -312,6 +360,8 @@ class Ananya(Agent):
         lang = self.locked or PROFILE.fallback_language
 
         async for frame in Agent.default.tts_node(self, speech_chunks(text, lang), model_settings):
+            if self.recorder is not None:
+                self.recorder.record_agent_frame(frame)
             yield frame
 
     async def on_user_turn_completed(self, turn_ctx, new_message):
@@ -364,6 +414,8 @@ class Ananya(Agent):
                 " Never end questions with 'ಅಂತ ಹೇಳ್ತೀರಾ?'. Say 'ಎಷ್ಟ್ ಬಿಎಚ್‌ಕೆ' (never 'Bedrooms')."
                 " Never guess or invent market rent/price ranges; if unsure, accept warmly and"
                 " ask the next Flow 1 question (urgency / WhatsApp consent)."
+                " Never repeat the exact same question verbatim twice; if the caller's audio was"
+                " unclear, ask briefly in 4-6 words ('ಕ್ಷಮಿಸಿ, ಕ್ಲಿಯರ್ ಆಗ್ಲಿಲ್ಲ, ಇನ್ನೊಮ್ಮೆ ಹೇಳ್ತೀರಾ?')."
             )
         elif effective_lang == "mr":
             instructions += (
@@ -524,6 +576,7 @@ async def entry(ctx: JobContext):
         except Exception:  # noqa: BLE001
             logging.getLogger(__name__).warning("Failed to persist task for room %s", room_name)
 
+    recorder = CallAudioRecorder()
     assistant = Ananya(
         voice,
         lambda label: send(role="trial", text=label),
@@ -532,13 +585,25 @@ async def entry(ctx: JobContext):
         lead_sink=_save_lead if pg_repo is not None else None,
         knowledge_lookup=pg_repo.search_knowledge if pg_repo is not None else None,
         task_sink=_save_task if pg_repo is not None else None,
+        recorder=recorder,
     )
 
     async def _persist_call():
         nonlocal persisted
-        if persisted or pg_repo is None or not room_name:
+        if persisted or not room_name:
             return
         persisted = True
+        recording_payload: dict | None = None
+        try:
+            rec_res = await asyncio.to_thread(recorder.save, config.recordings_dir(), room_name)
+            if rec_res is not None:
+                recording_payload = rec_res.as_dict()
+        except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).warning(
+                "Failed to save call recording for room %s", room_name
+            )
+        if pg_repo is None:
+            return
         if "handover" in assistant.actions.requests:
             outcome = "transferred"
         elif "callback" in assistant.actions.requests:
@@ -560,14 +625,14 @@ async def entry(ctx: JobContext):
                 lead_id=saved_lead_ids[-1] if saved_lead_ids else None,
                 task_id=task_id,
                 handled_by_employee_id=handler_id,
+                recording=recording_payload,
             )
         except Exception:  # noqa: BLE001
             logging.getLogger(__name__).warning(
                 "Failed to persist call record for room %s", room_name
             )
 
-    if pg_repo is not None:
-        ctx.add_shutdown_callback(_persist_call)
+    ctx.add_shutdown_callback(_persist_call)
 
     async def finish():
         await ctx.room.local_participant.publish_data(

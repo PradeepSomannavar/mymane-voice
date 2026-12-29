@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 from sqlalchemy import select
@@ -19,6 +19,7 @@ from packages.database.models import (
     KnowledgeDocument,
     Property,
     PropertyLead,
+    RecordingAsset,
     StaffTask,
 )
 from packages.database.normalize import PropertyKind, TransactionKind, normalize_locality
@@ -279,6 +280,7 @@ class PostgresInventory:
         handled_by_employee_id: str | None = None,
         direction: str = "browser_trial",
         english_summary: str | None = None,
+        recording: dict[str, Any] | None = None,
     ) -> str:
         """Persist a completed live call record into PostgreSQL (idempotent by room_name)."""
         duration = max(0, round((ended_at - started_at).total_seconds()))
@@ -305,12 +307,13 @@ class PostgresInventory:
             existing = db.scalar(select(CallRecord).where(CallRecord.room_name == room_name))
             if existing is not None:
                 return existing.id
+            ended_utc = ended_at if ended_at.tzinfo else ended_at.replace(tzinfo=UTC)
             row = CallRecord(
                 room_name=room_name,
                 direction=direction,
                 primary_language=primary_language or "kn",
                 started_at=started_at if started_at.tzinfo else started_at.replace(tzinfo=UTC),
-                ended_at=ended_at if ended_at.tzinfo else ended_at.replace(tzinfo=UTC),
+                ended_at=ended_utc,
                 duration_seconds=duration,
                 turns_json=json.dumps(turns, ensure_ascii=False),
                 english_summary=english_summary,
@@ -323,5 +326,22 @@ class PostgresInventory:
                 handled_by_employee_id=handled_by_employee_id,
             )
             db.add(row)
+            db.flush()
+            if recording and recording.get("storage_key"):
+                retention_days = int(recording.get("retention_days", 90))
+                db.add(
+                    RecordingAsset(
+                        call_id=row.id,
+                        storage_key=str(recording["storage_key"]),
+                        content_type=str(recording.get("content_type", "audio/wav")),
+                        duration_seconds=int(recording.get("duration_seconds") or duration),
+                        size_bytes=int(recording.get("size_bytes") or 0),
+                        capture_status="captured",
+                        consent_status="recorded",
+                        ingestion_status="verified",
+                        retention_days=retention_days,
+                        expires_at=ended_utc + timedelta(days=retention_days),
+                    )
+                )
             db.commit()
             return row.id
