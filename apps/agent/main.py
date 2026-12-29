@@ -60,7 +60,11 @@ server = AgentServer(host="127.0.0.1", num_idle_processes=1)
 
 def model():
     if config.PROVIDER == "sarvam":
-        return sarvam.LLM(model=config.MODEL, base_url="https://api.sarvam.ai/v2")
+        return sarvam.LLM(
+            model=config.MODEL,
+            base_url="https://api.sarvam.ai/v2",
+            max_tokens=150,
+        )
     if config.PROVIDER == "openai":
         effort = config.llm_reasoning_effort()
         if effort:

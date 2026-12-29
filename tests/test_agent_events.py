@@ -108,7 +108,7 @@ def test_sarvam_single_key(monkeypatch):
     monkeypatch.setattr(main.sarvam, "LLM", constructor)
     assert main.model() is constructor.return_value
     constructor.assert_called_once_with(
-        model="sarvam-105b-conversations", base_url="https://api.sarvam.ai/v2"
+        model="sarvam-105b-conversations", base_url="https://api.sarvam.ai/v2", max_tokens=150
     )
 
 
