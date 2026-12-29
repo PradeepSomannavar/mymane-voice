@@ -110,3 +110,20 @@ def test_end_call_tool_triggers_hangup_sink():
     assert actions.ended_reason == "abuse_confirmed"
     assert reasons == ["abuse_confirmed"]
     assert "ನಮಸ್ಕಾರ" in result
+
+
+def test_lessor_intake_schedules_hangup_directly_without_second_tool_hop():
+    import asyncio
+
+    from apps.agent.trial import TrialActions
+
+    reasons: list[str] = []
+    actions = TrialActions(hangup_sink=reasons.append)
+    res = asyncio.run(
+        actions.lessor_intake(
+            "shop", "Shahapur", expected_monthly_inr=25000, raw_expression="25k per month"
+        )
+    )
+    assert "hangup scheduled" in res
+    assert actions.ended_reason == "completed"
+    assert reasons == ["completed"]
