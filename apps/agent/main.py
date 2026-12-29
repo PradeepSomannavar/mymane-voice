@@ -40,7 +40,6 @@ from apps.agent.behavior import (
     V,
     clean,
     delivery,
-    endpoint,
     kannada_goodbye,
     listening_cue,
     pacing_cue,
@@ -161,16 +160,17 @@ def make_session(voice):
     return AgentSession(
         turn_handling={
             "preemptive_generation": {"enabled": False},
-            "endpointing": {"mode": "fixed", "min_delay": 0.35, "max_delay": T.incomplete},
+            # 0.55s silence lets natural greeting pauses ("ನಮಸ್ಕಾರ... ಶಹಾಪುರ...") stay one turn.
+            "endpointing": {"mode": "fixed", "min_delay": 0.55, "max_delay": 1.0},
             "interruption": {
                 "mode": "vad",
                 "enabled": True,
                 "min_duration": max(T.interrupt, 0.45),
-                # Require real spoken words before interrupting so breaths, clicks,
-                # or background noise never chop off Dhvani mid-sentence.
-                "min_words": 2,
-                "resume_false_interruption": True,
-                "false_interruption_timeout": T.resume,
+                # Sarvam STT commits utterances on silence rather than streaming interim words,
+                # so VAD-only barge-in (min_words=0) stops Dhvani immediately when the caller speaks,
+                # and resume_false_interruption=False prevents ghost replays of interrupted turns.
+                "min_words": 0,
+                "resume_false_interruption": False,
             },
         },
         user_away_timeout=None,
@@ -178,10 +178,10 @@ def make_session(voice):
         tts=voice,
         # Single clean Silero VAD + LiveKit endpointing without fighting remote high-sensitivity VAD.
         vad=silero.VAD.load(
-            activation_threshold=0.70,
-            deactivation_threshold=0.50,
+            activation_threshold=0.65,
+            deactivation_threshold=0.45,
             min_speech_duration=0.20,
-            min_silence_duration=0.35,
+            min_silence_duration=0.50,
             prefix_padding_duration=0.30,
         ),
         llm=model(),
@@ -328,8 +328,6 @@ class Ananya(Agent):
                     clean(text) in ACK or listening_cue(text)
                 ):
                     continue
-                if event.type == stt.SpeechEventType.FINAL_TRANSCRIPT:
-                    self.session.update_options(endpointing_opts={"min_delay": endpoint(text)})
             yield event
 
     async def llm_node(self, chat_ctx, tools, model_settings):
@@ -514,6 +512,7 @@ async def entry(ctx: JobContext):
         if item.type == "message" and item.role in ("user", "assistant") and item.text_content:
             if item.role == "assistant" and getattr(item, "interrupted", False):
                 assistant.interruptions += 1
+                recorder.truncate_agent_at_now()
             turns.append(
                 {
                     "speaker": "caller" if item.role == "user" else "agent",
@@ -699,6 +698,16 @@ async def entry(ctx: JobContext):
         send(callerSpeaking=event.new_state == "speaking")
         if event.new_state == "speaking":
             assistant.overlap = session.agent_state == "speaking"
+
+    @session.on("agent_state_changed")
+    def agent_speaking(event):
+        send(agentSpeaking=event.new_state == "speaking")
+        if (
+            event.old_state == "speaking"
+            and event.new_state != "speaking"
+            and session.user_state == "speaking"
+        ):
+            recorder.truncate_agent_at_now()
 
     idle = Silence(session, assistant, finish)
     session.on("user_state_changed")(idle.changed)

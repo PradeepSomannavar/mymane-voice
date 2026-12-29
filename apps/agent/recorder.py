@@ -100,6 +100,21 @@ class CallAudioRecorder:
         self._agent_segments.append((start, pcm))
         self._agent_cursor = start + pcm.size
 
+    def truncate_agent_at_now(self) -> None:
+        """Drop unplayed buffered agent TTS audio after wall-clock now (e.g. on barge-in)."""
+        cutoff = self._now_sample()
+        trimmed: list[tuple[int, np.ndarray]] = []
+        for start, seg in self._agent_segments:
+            if start >= cutoff:
+                continue
+            end = start + seg.size
+            if end > cutoff:
+                trimmed.append((start, seg[: cutoff - start]))
+            else:
+                trimmed.append((start, seg))
+        self._agent_segments = trimmed
+        self._agent_cursor = min(self._agent_cursor, cutoff)
+
     def has_audio(self) -> bool:
         return bool(self._caller_segments or self._agent_segments)
 
