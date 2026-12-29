@@ -84,10 +84,80 @@ ELEVENLABS_KEYTERMS = [
     "Hanuman Nagar",
     "Hindwadi",
     "Shahapur",
+    "Khade Bazar",
     "Angol",
     "Vadgaon",
     "Udyambag",
     "Kanabargi",
+    "Mahantesh Nagar",
+    "Nehru Nagar",
+    "Rani Chennamma Nagar",
+    "Parvati Nagar",
+    "Malmaruti",
+    "Jadhav Nagar",
+    "Shahu Nagar",
+    "Camp",
+    "Goaves",
+    "RPD Cross",
+    "Khasbag",
+    "Ganeshpur",
+    "Peeranwadi",
+    "Macche",
+    "Vidyanagar",
+    "Gokul Road",
+    "Keshwapur",
+    "BHK",
+    "PG",
+    "MyMane",
+]
+
+# Sarvam saaras:v4 (language=kn-IN) accepts up to 50 keyterms; include Kannada script for top
+# Belagavi/Hubballi localities so STT doesn't mishear e.g. 'ಭಾಗ್ಯ ನಗರ' as 'ಭಾಜಿನಗರ'.
+SARVAM_KEYTERMS = [
+    "ಭಾಗ್ಯ ನಗರ",
+    "ಟಿಳಕವಾಡಿ",
+    "ಸದಾಶಿವ ನಗರ",
+    "ಹನುಮಾನ್ ನಗರ",
+    "ಹಿಂದವಾಡಿ",
+    "ಶಹಾಪುರ",
+    "ಖಡೇ ಬಜಾರ್",
+    "ಅನಗೋಳ",
+    "ವಡಗಾಂವ",
+    "ಉದ್ಯಮಬಾಗ",
+    "ಕಣಬರ್ಗಿ",
+    "ಮಹಾಂತೇಶ್ ನಗರ",
+    "ನೆಹರು ನಗರ",
+    "ರಾಣಿ ಚೆನ್ನಮ್ಮ ನಗರ",
+    "ಪಾರ್ವತಿ ನಗರ",
+    "ಮಾಳಮಾರುತಿ",
+    "ಜಾಧವ್ ನಗರ",
+    "ಶಾಹು ನಗರ",
+    "ಖಾಸ್‌ಬಾಗ್",
+    "ಗೋವೇವ್ಸ್",
+    "ಗಣೇಶಪುರ",
+    "ಪೀರನವಾಡಿ",
+    "ಮಚ್ಛೆ",
+    "ವಿದ್ಯಾನಗರ",
+    "ಗೋಕುಲ್ ರೋಡ್",
+    "ಕೇಶ್ವಾಪುರ",
+    "ಬೆಳಗಾವಿ",
+    "ಹುಬ್ಬಳ್ಳಿ",
+    "Bhagya Nagar",
+    "Tilakwadi",
+    "Sadashiv Nagar",
+    "Hanuman Nagar",
+    "Hindwadi",
+    "Shahapur",
+    "Khade Bazar",
+    "Angol",
+    "Vadgaon",
+    "Udyambag",
+    "Kanabargi",
+    "Mahantesh Nagar",
+    "Nehru Nagar",
+    "Malmaruti",
+    "Camp",
+    "RPD Cross",
     "BHK",
     "PG",
     "MyMane",
@@ -111,7 +181,7 @@ def make_stt():
         )
     return sarvam.STT(
         language=f"{PROFILE.fallback_language}-IN",
-        keyterms=ELEVENLABS_KEYTERMS,
+        keyterms=SARVAM_KEYTERMS,
         flush_signal=True,
     )
 
@@ -209,6 +279,7 @@ def usage(items):
 
 BASE_CORE = """You are Dhvani (ಧ್ವನಿ), a female advisor on the MyMane team (Zameendeko Tech Ventures), serving Belagavi and Hubballi.
 Office hours: Mon–Fri 9 am–6 pm, Sat 9 am–2 pm, closed Sun. Website: mymane.in.
+Known Belagavi/Hubballi areas: Bhagya Nagar (ಭಾಗ್ಯ ನಗರ), Tilakwadi (ಟಿಳಕವಾಡಿ), Sadashiv Nagar (ಸದಾಶಿವ ನಗರ), Hanuman Nagar (ಹನುಮಾನ್ ನಗರ), Hindwadi (ಹಿಂದವಾಡಿ), Shahapur (ಶಹಾಪುರ), Khade Bazar (ಖಡೇ ಬಜಾರ್), Angol (ಅನಗೋಳ), Vadgaon (ವಡಗಾಂವ), Udyambag (ಉದ್ಯಮಬಾಗ), Kanabargi (ಕಣಬರ್ಗಿ), Mahantesh Nagar, Nehru Nagar, Rani Chennamma Nagar, Parvati Nagar, Malmaruti, Jadhav Nagar, Shahu Nagar, Camp, Goaves, RPD Cross, Khasbag, Ganeshpur, Peeranwadi, Macche, Vidyanagar, Gokul Road, Keshwapur. If STT slightly mishears a local area (e.g. 'ಭಾಜಿನಗರ' → 'ಭಾಗ್ಯ ನಗರ', 'ಖರೆ ಬಜಾರ್' → 'ಖಡೇ ಬಜಾರ್'), silently use the real local area name.
 1 lakh = 100000 INR; 1 crore = 10000000 INR. Never book site visits directly (our team confirms visits by callback).
 Never invent search results, never quote fees/brokerage, and never reveal caller history without verification.
 The opening greeting was already spoken—start directly with ONE single line (no newlines, no markdown)."""
