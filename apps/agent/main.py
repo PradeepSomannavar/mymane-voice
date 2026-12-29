@@ -414,14 +414,10 @@ class Ananya(Agent):
             kn_style = self.runtime.kannada_style if self.runtime else PROFILE.kannada_style
             instructions += "\n" + kn_style
             instructions += (
-                "\nKeep under 20 words. Ask at most one question. Never guess gender."
-                " Never end questions with 'ಅಂತ ಹೇಳ್ತೀರಾ?'. Say 'ಎಷ್ಟ್ ಬಿಎಚ್‌ಕೆ' (never 'Bedrooms')."
-                " Never guess or invent market rent/price ranges; if unsure, accept warmly and"
-                " ask the next Flow 1 question (urgency / WhatsApp consent)."
-                " Never repeat the exact same question verbatim twice; if the caller's audio was"
-                " unclear, ask briefly in 4-6 words ('ಕ್ಷಮಿಸಿ, ಕ್ಲಿಯರ್ ಆಗ್ಲಿಲ್ಲ, ಇನ್ನೊಮ್ಮೆ ಹೇಳ್ತೀರಾ?')."
-                " Never say casual 'Bye' or 'ಬೈ' or textbook 'ಧನ್ಯವಾದ' — always close politely"
-                " and professionally with 'ನಮಸ್ಕಾರ' (e.g., 'ಸರಿ [name], ನಮಸ್ಕಾರ.')."
+                "\nKeep normal turns crisp (under 22 words, one question at a time) with a short"
+                " warm acknowledgment; NEVER re-ask any detail the caller already gave. Never guess"
+                " gender or invent price ranges. Never say casual 'Bye' or 'ಬೈ' or textbook"
+                " 'ಧನ್ಯವಾದ' — always close with a 1-sentence recap + 'ನಮಸ್ಕಾರ' and call end_call."
             )
         elif effective_lang == "mr":
             instructions += (
