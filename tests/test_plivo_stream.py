@@ -99,6 +99,12 @@ def test_end_call_tool_triggers_hangup_sink():
     assert reasons == []
     assert actions.ended_reason is None
 
+    # Bogus/unsupported reason (e.g. caller_goodbye on a greeting) must be rejected
+    blocked_greet = asyncio.run(actions.end_call(reason="caller_goodbye"))  # type: ignore[arg-type]
+    assert "Invalid end_call reason" in blocked_greet
+    assert reasons == []
+    assert actions.ended_reason is None
+
     # Confirmed abuse/off-topic can end immediately
     result = asyncio.run(actions.end_call(reason="abuse_confirmed"))
     assert actions.ended_reason == "abuse_confirmed"

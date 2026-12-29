@@ -273,9 +273,11 @@ class TrialActions:
         expected_monthly_inr: int | None = None,
         raw_expression: str = "",
     ) -> str:
-        """Capture an owner offering a shop, office, flat, or house for lease or rent in this trial."""
+        """Save an owner's shop, office, flat, or house lease/rent offer. Call ONLY AFTER the owner has given BOTH the area AND their expected rent or lease amount."""
         if not locality.strip():
             return "Location is still missing. Ask the owner which area the property is in before saving or closing."
+        if expected_monthly_inr is None and not raw_expression.strip():
+            return "Expected rent or lease amount is still missing. Ask the owner what rent or lease rate they expect before saving or closing."
         if expected_monthly_inr is not None and expected_monthly_inr <= 0:
             return "Invalid expected rent or lease amount. Ask for clarification."
         self._switch_intent("lease_offer")
@@ -295,8 +297,8 @@ class TrialActions:
             "expected_monthly_inr": expected_monthly_inr,
         }
         return (
-            "Owner lease details saved. Ask no more questions, do not quote fees, and close warmly: "
-            "Thank you, our team will call you to take this forward."
+            "Owner lease details saved. Ask no more questions, do not quote fees or repeat a summary; "
+            "give one brief warm closing greeting with 'ನಮಸ್ಕಾರ' and immediately call end_call(reason='completed')."
         )
 
     @function_tool
@@ -409,22 +411,18 @@ class TrialActions:
     @function_tool
     async def end_call(
         self,
-        reason: Literal[
-            "completed", "caller_goodbye", "abuse_confirmed", "human_requested"
-        ] = "completed",
+        reason: Literal["completed", "abuse_confirmed", "human_requested"] = "completed",
     ) -> str:
-        """End the call right after delivering your polite closing greeting ('ನಮಸ್ಕಾರ').
+        """End the call ONLY at the very end of the conversation right after your final closing greeting.
 
         Allowed reasons ONLY:
         - 'completed': after saving a lead/callback via qualify_seeker/seller_intake/lessor_intake/info_callback.
         - 'human_requested': after logging a callback via staff_request('callback').
-        - 'caller_goodbye': when the caller explicitly says they want to hang up.
         - 'abuse_confirmed': ONLY after you already politely warned an off-topic/abusive caller once and they persisted.
 
-        NEVER call end_call for an unclear or unfamiliar area name, garbled audio, or hesitation —
-        politely ask the caller to repeat instead.
+        NEVER call end_call during greetings ('ನಮಸ್ಕಾರ' / 'Hello') or while collecting details.
         """
-        if reason not in ("completed", "caller_goodbye", "abuse_confirmed", "human_requested"):
+        if reason not in ("completed", "abuse_confirmed", "human_requested"):
             return "Invalid end_call reason. Continue helping the caller."
         if reason == "completed" and not self.leads and not self.requests:
             return (
