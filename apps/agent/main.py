@@ -46,8 +46,6 @@ from apps.agent.behavior import (
     pacing_cue,
     quiet_tool_turn,
     repair_cue,
-    turn_hints,
-    with_progress,
 )
 from apps.agent.isolator import IsolatorMode, IsolatorStatus, create_isolator
 from apps.agent.language import NAMES, resolve_language
@@ -111,7 +109,6 @@ def make_stt():
     return sarvam.STT(
         language=f"{PROFILE.fallback_language}-IN",
         keyterms=ELEVENLABS_KEYTERMS,
-        high_vad_sensitivity=True,
         flush_signal=True,
     )
 
@@ -164,7 +161,7 @@ def make_session(voice):
     return AgentSession(
         turn_handling={
             "preemptive_generation": {"enabled": False},
-            "endpointing": {"mode": "fixed", "min_delay": T.normal, "max_delay": T.incomplete},
+            "endpointing": {"mode": "fixed", "min_delay": 0.35, "max_delay": T.incomplete},
             "interruption": {
                 "mode": "vad",
                 "enabled": True,
@@ -179,13 +176,12 @@ def make_session(voice):
         user_away_timeout=None,
         stt=make_stt(),
         tts=voice,
-        # Keep VAD silence tight (0.28s) so it does not stack with LiveKit's endpointing
-        # min_delay (0.30s) into >1s dead air; GREETING_ONLY still holds 1.2s for bare greetings.
+        # Single clean Silero VAD + LiveKit endpointing without fighting remote high-sensitivity VAD.
         vad=silero.VAD.load(
-            activation_threshold=0.72,
-            deactivation_threshold=0.52,
+            activation_threshold=0.70,
+            deactivation_threshold=0.50,
             min_speech_duration=0.20,
-            min_silence_duration=0.28,
+            min_silence_duration=0.35,
             prefix_padding_duration=0.30,
         ),
         llm=model(),
@@ -205,30 +201,11 @@ def usage(items):
     return counts
 
 
-BASE_CORE = """You are Dhvani (ಧ್ವನಿ), a female member of the MyMane team (Zameendeko Tech Ventures).
-    Never say you are an AI or bot; speak naturally as part of the MyMane team.
-    MyMane serves Belagavi and Hubballi for buying, selling, renting, leasing, and PG rooms (houses, flats, villas, plots, shops, offices, commercial buildings, PG).
-    Office hours: Monday to Friday 9 am to 6 pm, Saturday 9 am to 2 pm, closed Sunday. Website: mymane.in.
-    Services include property search, negotiation, documentation, and home loans. Never quote fees or brokerage; say a team member will share the details.
-    Accept any locality in Belagavi or Hubballi as spoken.
-    Target call length: under 2 minutes (always under 3 minutes). The greeting was already spoken. Start directly.
-    Use one short thought per sentence, with commas for a natural breath. No markdown, filler, or stage directions.
-    Ask only one missing detail at a time; skip anything already stated. Never repeat back everything the caller just said.
-    Route every call into one of three flows (if unclear, ask: are you looking for a property, listing your property, or asking for information?):
-    - FLOW 1 (Buyers, Renters, Lease-seekers, PG): Ask only missing details one at a time (buy/rent/lease/PG, property type, area, size/BHK/plot dimensions, rough budget).
-      When criteria are ready, call rentals (for rent), search_purchase (for buy), or search_lease (for lease) and quote active matching listings briefly. Never quote withdrawn listings.
-      Then ask at most two quick closing questions: how soon they need it (now / within 3 months / later), and whether we can send matching properties on WhatsApp to this number (Yes/No), plus their name if not yet shared.
-      Save the details with qualify_seeker (or buyer_intake) and close warmly: "Thank you, [name]. Our team will give you a call shortly."
-    - FLOW 2 (Owners listing a property to sell, rent out, or lease out): Collect ALL THREE details before saving or closing (ask strictly one missing question at a time, skipping any already given): 1) property type, 2) location/area, 3) expected selling price or monthly rent.
-      NEVER call seller_intake or lessor_intake and NEVER close the call while location or expected price/rent is still unknown (unless the owner explicitly says they are unsure of the price).
-      Once all three are collected, save via seller_intake (sale) or lessor_intake (rent/lease out) and close warmly: "Thank you. Our team will call you to take this forward."
-      Do not ask anything else, and never quote fees or explain the listing process.
-    - FLOW 3 (Information requests, e.g. B khata to A khata, PTCL Act, 7 documents, RDGIS maps, videos, or complaints / existing deals / home loans):
-      First call search_knowledge. Give ONLY an approved standard answer from the knowledge base; never improvise legal, khata, or process advice.
-      If no approved answer exists (or for complaints, existing deals, or home loan queries), call info_callback with the caller's exact question and say: "I'll have our team call you back with the right details."
-    Clear unrelated filters immediately when the caller switches intent mid-call. One lakh is 100000 INR; one crore is 10000000 INR.
-    For visit requests call check_visit before answering; never book a slot. On explicit human or callback requests call staff_request silently.
-    Never invent search results, never promise discounts or legal advice, and never reveal caller history without verification."""
+BASE_CORE = """You are Dhvani (ಧ್ವನಿ), a female advisor on the MyMane team (Zameendeko Tech Ventures), serving Belagavi and Hubballi.
+Office hours: Mon–Fri 9 am–6 pm, Sat 9 am–2 pm, closed Sun. Website: mymane.in.
+1 lakh = 100000 INR; 1 crore = 10000000 INR. Never book site visits directly (our team confirms visits by callback).
+Never invent search results, never quote fees/brokerage, and never reveal caller history without verification.
+The opening greeting was already spoken—start directly with ONE single line (no newlines, no markdown)."""
 
 BASE = (
     BASE_CORE
@@ -303,13 +280,11 @@ class Ananya(Agent):
                 self.actions.rentals,
                 self.actions.search_purchase,
                 self.actions.search_lease,
-                self.actions.buyer_intake,
                 self.actions.qualify_seeker,
                 self.actions.seller_intake,
                 self.actions.lessor_intake,
                 self.actions.search_knowledge,
                 self.actions.info_callback,
-                self.actions.check_visit,
                 self.actions.staff_request,
                 self.actions.end_call,
             ],
@@ -353,17 +328,38 @@ class Ananya(Agent):
                     clean(text) in ACK or listening_cue(text)
                 ):
                     continue
-                self.session.update_options(endpointing_opts={"min_delay": endpoint(text)})
+                if event.type == stt.SpeechEventType.FINAL_TRANSCRIPT:
+                    self.session.update_options(endpointing_opts={"min_delay": endpoint(text)})
             yield event
 
     async def llm_node(self, chat_ctx, tools, model_settings):
         stream = Agent.default.llm_node(self, chat_ctx, tools, model_settings)
         if self.recovering:
             stream = quiet_tool_turn(stream)
-        async with aclosing(
-            with_progress(stream, self.locked or PROFILE.fallback_language, self.started, self.sent)
-        ) as parts:
+        emitted_text = False
+        async with aclosing(stream) as parts:
             async for part in parts:
+                delta = getattr(part, "delta", None)
+                content = (
+                    delta.content
+                    if delta is not None
+                    else (part if isinstance(part, str) else None)
+                )
+                if content and "\n" in content:
+                    before = content.split("\n", 1)[0]
+                    if before.strip():
+                        if delta is not None:
+                            yield part.model_copy(
+                                update={"delta": delta.model_copy(update={"content": before})}
+                            )
+                        else:
+                            yield before
+                        emitted_text = True
+                    if emitted_text:
+                        break
+                    continue
+                if content and content.strip():
+                    emitted_text = True
                 yield part
 
     async def tts_node(self, text, model_settings):
@@ -398,50 +394,35 @@ class Ananya(Agent):
                 self.voice.update_options(pace=pace)
             self.pace = pace
         time_cue = pacing_cue(time.monotonic() - self.started_monotonic)
-        if time_cue:
-            cue = (cue + " " + time_cue).strip()
-        instructions = (
-            self.base_prompt + "\n" + cue + "\n" + turn_hints(text, self.actions.seller_price)
-        )
-        if target:
-            instructions += (
-                f"\nSelected language: {NAMES[target]}. Keep every sentence in {NAMES[target]}, "
-                "including after tool calls. Familiar property terms, BHK, digits and names "
-                "are allowed within a sentence. Use native script for ordinary words. "
-                "Keep proper names accurate. Only the selected language controls replies, "
-                "regardless of the language of previous messages or the latest enquiry."
-            )
         effective_lang = (
             target
             or self.locked
             or (self.runtime.fallback_language if self.runtime else PROFILE.fallback_language)
         )
+        # Keep the system prompt static across turns so OpenAI KV prompt caching hits ~100%.
+        instructions = self.base_prompt
+        if target:
+            instructions += (
+                f"\nSelected language: {NAMES[target]}. Reply in {NAMES[target]} only, "
+                "using native script for ordinary words (BHK, digits, and property terms allowed)."
+            )
         if effective_lang == "kn":
             kn_style = self.runtime.kannada_style if self.runtime else PROFILE.kannada_style
             instructions += "\n" + kn_style
-            instructions += (
-                "\nStrictly ONE short question per turn (under 20 words). NEVER ask two questions"
-                " in one turn, NEVER re-ask details already given, NEVER use tech jargon"
-                " ('ಆಕ್ಟಿವ್ ಲಿಸ್ಟಿಂಗ್ ಮ್ಯಾಚ್ ಆಗಿಲ್ಲ') or textbook 'ಹಾಗೂ'/'ತಿಳಿಸುತ್ತಾರೆ'/'ಧನ್ಯವಾದ'"
-                " or casual 'Bye'/'ಬೈ'. At closing, do NOT repeat/summarize details — give one"
-                " short warm closing greeting with 'ನಮಸ್ಕಾರ' and immediately call end_call."
-            )
         elif effective_lang == "mr":
             instructions += (
                 "\nSpeak warm, natural Belagavi spoken Marathi (never textbook Marathi), under 22 words, "
-                "one question at a time. Natural patterns: 'घ्यायचंय, भाड्याने हवंय, की पीजी?', "
-                "'कोणत्या एरियात बघताय?', 'किती BHK हवंय?', 'बजेट कितीपर्यंत पकडलंय?', "
-                "'लगेच हवंय की दोन-तीन महिन्यांत?', 'याच नंबरवर व्हाट्सअ‍ॅपला डिटेल्स पाठवू का?', "
-                "'तुमचं नाव सांगाल का?'. Never invent price ranges or quote fees."
+                "one question at a time. Never invent price ranges or quote fees."
             )
-        elif target == "hi":
+        elif effective_lang == "hi":
             instructions += (
                 "\nSpeak warm, everyday conversational Hindi (never textbook Hindi), under 22 words, "
-                "one question at a time. Natural patterns: 'खरीदने के लिए देख रहे हैं, किराए पे, या पीजी?', "
-                "'किस एरिया में देख रहे हैं?', 'कितने BHK चाहिए?', 'बजट कितना सोचा है?', "
-                "'अभी चाहिए या दो-तीन महीने में?', 'इसी नंबर पर व्हाट्सऐप पे डिटेल्स भेज दूं?', "
-                "'आपका नाम बता देंगे?'. Never invent price ranges or quote fees."
+                "one question at a time. Never invent price ranges or quote fees."
             )
+        if time_cue:
+            instructions += "\n" + time_cue
+        if cue:
+            instructions += "\n" + cue
         if self.instructions != instructions:
             await self.update_instructions(instructions)
         # LiveKit snapshots the current turn before invoking this hook.
