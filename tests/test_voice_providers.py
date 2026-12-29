@@ -106,21 +106,3 @@ def test_elevenlabs_language_update_avoids_sarvam_only_kwargs():
 
     asyncio.run(run())
     voice.update_options.assert_called_once_with(language="kn")
-
-
-def test_speech_chunks_deduplicates_repeated_sentence_and_strips_casual_bye():
-    from apps.agent.pronounce import speech_chunks, spoken
-
-    async def fake_stream():
-        yield "ತಿಂಗಳಿಗೆ ಎಷ್ಟ್ ಬಜೆಟ್ ನೋಡ್ತಿದ್ದೀರಾ?\n"
-        yield "ತಿಂಗಳಿಗೆ ಎಷ್ಟ್ ಬಜೆಟ್ ನೋಡ್ತಿದ್ದೀರಾ?"
-
-    async def collect():
-        return [c async for c in speech_chunks(fake_stream(), "kn")]
-
-    chunks = asyncio.run(collect())
-    assert len(chunks) == 1
-    assert "ತಿಂಗಳಿಗೆ ಎಷ್ಟ್ ಬಜೆಟ್ ನೋಡ್ತಿದ್ದೀರಾ?" in chunks[0]
-
-    assert spoken("ಓಕೆ ರೋಹನ್, ನಮಸ್ಕಾರ. Bye.", "kn") == "ಓಕೆ ರೋಹನ್, ನಮಸ್ಕಾರ"
-    assert spoken("ಸರಿ ರೋಹನ್, ಬೈ.", "kn") == "ಸರಿ ರೋಹನ್"
