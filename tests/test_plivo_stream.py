@@ -82,3 +82,16 @@ def test_plivo_stream_ws_rejects_invalid_token(monkeypatch):
         client.websocket_connect("/api/telephony/plivo/stream?token=bad.token"),
     ):
         pass
+
+
+def test_end_call_tool_triggers_hangup_sink():
+    import asyncio
+
+    from apps.agent.trial import TrialActions
+
+    reasons: list[str] = []
+    actions = TrialActions(hangup_sink=reasons.append)
+    result = asyncio.run(actions.end_call(reason="off_topic"))
+    assert actions.ended_reason == "off_topic"
+    assert reasons == ["off_topic"]
+    assert "ನಮಸ್ಕಾರ" in result

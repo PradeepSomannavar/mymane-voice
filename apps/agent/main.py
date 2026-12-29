@@ -273,6 +273,7 @@ class Ananya(Agent):
         lead_sink=None,
         knowledge_lookup=None,
         task_sink=None,
+        hangup_sink=None,
         recorder: CallAudioRecorder | None = None,
     ) -> None:
         self.runtime = runtime
@@ -287,6 +288,8 @@ class Ananya(Agent):
             kwargs["knowledge_lookup"] = knowledge_lookup
         if task_sink is not None:
             kwargs["task_sink"] = task_sink
+        if hangup_sink is not None:
+            kwargs["hangup_sink"] = hangup_sink
         self.actions = TrialActions(notify, **kwargs)
         super().__init__(
             instructions=self.base_prompt,
@@ -302,6 +305,7 @@ class Ananya(Agent):
                 self.actions.info_callback,
                 self.actions.check_visit,
                 self.actions.staff_request,
+                self.actions.end_call,
             ],
         )
         self.voice = voice
@@ -578,6 +582,43 @@ async def entry(ctx: JobContext):
         except Exception:  # noqa: BLE001
             logging.getLogger(__name__).warning("Failed to persist task for room %s", room_name)
 
+    hangup_task: asyncio.Task[None] | None = None
+
+    async def finish():
+        try:
+            await ctx.room.local_participant.publish_data(
+                json.dumps({"ended": True}), topic="trial", reliable=True
+            )
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).debug("Publish ended notice skipped: %s", exc)
+        session.shutdown()
+        try:
+            await ctx.room.disconnect()
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).debug("Room disconnect skipped: %s", exc)
+
+    def _schedule_hangup(reason: str) -> None:
+        nonlocal hangup_task
+        if hangup_task is not None:
+            return
+
+        async def _after_playout() -> None:
+            # Give the closing reply a moment to start, then wait for TTS playout to finish.
+            await asyncio.sleep(0.5)
+            speech = getattr(session, "current_speech", None)
+            if speech is not None:
+                try:
+                    await asyncio.wait_for(speech.wait_for_playout(), timeout=12.0)
+                except Exception as exc:  # noqa: BLE001
+                    logging.getLogger(__name__).debug("Playout wait ended early: %s", exc)
+            await asyncio.sleep(1.0)
+            logging.getLogger(__name__).info(
+                "Ending call cleanly for room %s (reason=%s)", room_name, reason
+            )
+            await finish()
+
+        hangup_task = asyncio.create_task(_after_playout())
+
     recorder = CallAudioRecorder()
     assistant = Ananya(
         voice,
@@ -587,6 +628,7 @@ async def entry(ctx: JobContext):
         lead_sink=_save_lead if pg_repo is not None else None,
         knowledge_lookup=pg_repo.search_knowledge if pg_repo is not None else None,
         task_sink=_save_task if pg_repo is not None else None,
+        hangup_sink=_schedule_hangup,
         recorder=recorder,
     )
 
@@ -637,11 +679,36 @@ async def entry(ctx: JobContext):
 
     ctx.add_shutdown_callback(_persist_call)
 
-    async def finish():
-        await ctx.room.local_participant.publish_data(
-            json.dumps({"ended": True}), topic="trial", reliable=True
-        )
-        session.shutdown()
+    max_call_seconds = int(os.getenv("MYMANE_MAX_CALL_SECONDS", "180"))
+
+    async def _max_duration_guard() -> None:
+        if max_call_seconds <= 15:
+            return
+        await asyncio.sleep(max_call_seconds - 10)
+        if hangup_task is not None:
+            return
+        lang = assistant.locked or assistant.detected or fallback_lang
+        closing_map = {
+            "kn": "ನಮ್ಮ ಟೀಮ್ ನಿಮಗೆ ಕಾಲ್ ಬ್ಯಾಕ್ ಮಾಡಿ ಮುಂದೆ ಡೀಟೇಲ್ಸ್ ಶೇರ್ ಮಾಡ್ತಾರೆ, ಫೋನ್ ಮಾಡಿದ್ದಕ್ಕೆ ಥ್ಯಾಂಕ್ಸ್, ನಮಸ್ಕಾರ.",
+            "hi": "हमारी टीम आपको थोड़ी देर में कॉल बैक करके सारी जानकारी देगी, कॉल करने के लिए धन्यवाद, नमस्कार।",
+            "mr": "आमची टीम तुम्हाला थोड्याच वेळात कॉल बॅक करून सर्व माहिती देईल, कॉल केल्याबद्दल धन्यवाद, नमस्कार.",
+            "en": "Our team will call you back shortly with the full details. Thank you for calling MyMane, Namaskara.",
+        }
+        try:
+            await session.say(closing_map.get(lang, closing_map["kn"]))
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).debug("Max-duration closing skipped: %s", exc)
+        await asyncio.sleep(0.8)
+        await finish()
+
+    max_guard_task = asyncio.create_task(_max_duration_guard())
+
+    async def _cancel_guards() -> None:
+        max_guard_task.cancel()
+        if hangup_task is not None and not hangup_task.done():
+            hangup_task.cancel()
+
+    ctx.add_shutdown_callback(_cancel_guards)
 
     @session.on("user_state_changed")
     def overlap(event):

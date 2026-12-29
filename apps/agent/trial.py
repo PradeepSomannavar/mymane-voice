@@ -66,12 +66,15 @@ class TrialActions:
         lead_sink: Callable[[LeadRecord], Any] | None = None,
         knowledge_lookup: Callable[[str], list[Any]] | None = None,
         task_sink: Callable[..., Any] | None = None,
+        hangup_sink: Callable[[str], Any] | None = None,
     ) -> None:
         self.notify = notify
         self.repository = repository
         self.lead_sink = lead_sink
         self.knowledge_lookup = knowledge_lookup
         self.task_sink = task_sink
+        self.hangup_sink = hangup_sink
+        self.ended_reason: str | None = None
         self.active_intent: IntentKind | None = None
         self.active_filters: dict[str, Any] = {}
         self.filters: tuple[str, int, int] | None = None
@@ -395,3 +398,19 @@ class TrialActions:
                 "Callback task simulated" if kind == "callback" else "Human handover simulated"
             )
         return f"One simulated {kind} request only. No staff contacted. No real call or transfer."
+
+    @function_tool
+    async def end_call(self, reason: str = "completed") -> str:
+        """End the call right after delivering your polite closing greeting ('ನಮಸ್ಕಾರ').
+
+        Call this after completing lead/callback capture, when the caller says goodbye,
+        when wrapping up near the 3-minute limit, or if an off-topic/unwanted/abusive caller
+        persists after one polite redirect. Always speak your brief polite closing greeting
+        in the same turn.
+        """
+        clean_reason = (reason or "completed").strip()[:64]
+        self.ended_reason = clean_reason
+        if self.hangup_sink is not None:
+            self.hangup_sink(clean_reason)
+        self.report(f"Call ending · {clean_reason}")
+        return "Call hangup scheduled after your closing greeting finishes playing. Speak one brief polite closing with 'ನಮಸ್ಕಾರ' now."
