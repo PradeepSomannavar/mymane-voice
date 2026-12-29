@@ -407,22 +407,34 @@ class TrialActions:
         return f"One simulated {kind} request only. No staff contacted. No real call or transfer."
 
     @function_tool
-    async def end_call(self, reason: str = "completed") -> str:
+    async def end_call(
+        self,
+        reason: Literal[
+            "completed", "caller_goodbye", "abuse_confirmed", "human_requested"
+        ] = "completed",
+    ) -> str:
         """End the call right after delivering your polite closing greeting ('ನಮಸ್ಕಾರ').
 
-        Call this after completing lead/callback capture, when the caller says goodbye,
-        when wrapping up near the 3-minute limit, or if an off-topic/unwanted/abusive caller
-        persists after one polite redirect. Always speak your brief polite closing greeting
-        in the same turn.
+        Allowed reasons ONLY:
+        - 'completed': after saving a lead/callback via qualify_seeker/seller_intake/lessor_intake/info_callback.
+        - 'human_requested': after logging a callback via staff_request('callback').
+        - 'caller_goodbye': when the caller explicitly says they want to hang up.
+        - 'abuse_confirmed': ONLY after you already politely warned an off-topic/abusive caller once and they persisted.
+
+        NEVER call end_call for an unclear or unfamiliar area name, garbled audio, or hesitation —
+        politely ask the caller to repeat instead.
         """
-        clean_reason = (reason or "completed").strip()[:64]
-        if clean_reason == "completed" and not self.leads and not self.requests:
+        if reason not in ("completed", "caller_goodbye", "abuse_confirmed", "human_requested"):
+            return "Invalid end_call reason. Continue helping the caller."
+        if reason == "completed" and not self.leads and not self.requests:
             return (
                 "Cannot end call as completed yet because no lead or callback has been saved. "
                 "Continue asking the next missing qualifying question."
             )
-        self.ended_reason = clean_reason
+        if reason == "human_requested" and not self.requests:
+            return "Log staff_request(kind='callback') first before ending for a human request."
+        self.ended_reason = reason
         if self.hangup_sink is not None:
-            self.hangup_sink(clean_reason)
-        self.report(f"Call ending · {clean_reason}")
+            self.hangup_sink(reason)
+        self.report(f"Call ending · {reason}")
         return "Call hangup scheduled after your closing greeting finishes playing. Speak one brief polite closing with 'ನಮಸ್ಕಾರ' now."
