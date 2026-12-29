@@ -108,7 +108,12 @@ def make_stt():
             include_timestamps=False,
             include_language_detection=False,
         )
-    return sarvam.STT(language="unknown")
+    return sarvam.STT(
+        language=f"{PROFILE.fallback_language}-IN",
+        keyterms=ELEVENLABS_KEYTERMS,
+        high_vad_sensitivity=True,
+        flush_signal=True,
+    )
 
 
 def make_tts(
