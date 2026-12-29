@@ -416,6 +416,11 @@ class TrialActions:
         in the same turn.
         """
         clean_reason = (reason or "completed").strip()[:64]
+        if clean_reason == "completed" and not self.leads and not self.requests:
+            return (
+                "Cannot end call as completed yet because no lead or callback has been saved. "
+                "Continue asking the next missing qualifying question."
+            )
         self.ended_reason = clean_reason
         if self.hangup_sink is not None:
             self.hangup_sink(clean_reason)

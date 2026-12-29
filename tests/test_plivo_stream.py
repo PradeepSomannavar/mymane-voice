@@ -91,6 +91,13 @@ def test_end_call_tool_triggers_hangup_sink():
 
     reasons: list[str] = []
     actions = TrialActions(hangup_sink=reasons.append)
+    # Premature 'completed' before any lead/callback is saved must be rejected
+    blocked = asyncio.run(actions.end_call(reason="completed"))
+    assert "Cannot end call" in blocked
+    assert reasons == []
+    assert actions.ended_reason is None
+
+    # Off-topic/abuse can end immediately
     result = asyncio.run(actions.end_call(reason="off_topic"))
     assert actions.ended_reason == "off_topic"
     assert reasons == ["off_topic"]
