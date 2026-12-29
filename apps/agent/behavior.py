@@ -58,8 +58,25 @@ def listening_cue(text: str) -> bool:
     )
 
 
+GREETING_ONLY = {
+    "hello",
+    "hi",
+    "hey",
+    "namaskara",
+    "namaste",
+    "ನಮಸ್ಕಾರ",
+    "ನಮಸ್ತೆ",
+    "ಹಲೋ",
+    "ಹಲೊ",
+    "नमस्कार",
+    "नमस्ते",
+}
+
+
 def endpoint(text: str) -> float:
     text = clean(text)
+    if text in GREETING_ONLY:
+        return T.incomplete
     if listening_cue(text):
         return T.hesitation
     if text in ACK | {"no", "ಇಲ್ಲ", "नहीं", "नाही"}:
