@@ -261,8 +261,8 @@ class TrialActions:
         }
         return (
             f"Seller listing details saved (asking INR {asking_inr}). "
-            "Ask no more questions, do not quote fees, and close warmly: "
-            "Thank you, our team will call you to take this forward."
+            "Ask no more questions, do not quote fees or repeat a summary; "
+            "give one brief warm closing greeting with 'ನಮಸ್ಕಾರ' and immediately call end_call(reason='completed')."
         )
 
     @function_tool
@@ -368,7 +368,11 @@ class TrialActions:
         )
         if self._record_lead(lead):
             self.report("Caller qualification saved for team follow-up")
-        return "Qualification saved. Thank the caller warmly by name if known and confirm our team will follow up."
+        return (
+            "Qualification saved. Do NOT repeat or summarize their details; "
+            "give one brief warm closing greeting with their name and 'ನಮಸ್ಕಾರ', "
+            "and immediately call end_call(reason='completed')."
+        )
 
     @function_tool
     async def info_callback(
@@ -384,7 +388,10 @@ class TrialActions:
         self.requests.add("callback")
         self._emit_task("callback", summary)
         self.report(f"Callback logged · {topic.strip() or 'Information'}")
-        return "Callback logged with caller's question. Tell the caller our team will call back with the right details."
+        return (
+            "Callback logged. Tell the caller our team will call back with the details, "
+            "say 'ನಮಸ್ಕಾರ', and immediately call end_call(reason='completed')."
+        )
 
     @function_tool
     async def staff_request(self, kind: Literal["handover", "callback"]) -> str:
