@@ -444,10 +444,11 @@ def spoken(text: str, lang: str) -> str:
     return text
 
 
-# Flush only at complete sentence boundaries once enough text has accumulated so short
-# replies stay in one continuous TTS generation without timbre shifts between clauses.
+# Flush at sentence/clause boundaries once enough text has accumulated so TTS starts
+# streaming immediately without cutting through an incomplete trailing number or currency.
 SENTENCE_END = re.compile(r"[!?।\n]|(?<!\bRs)(?<!\bsq)\.(?=\s)", re.IGNORECASE)
-PROTECTED = re.compile(r"₹|\d|\b(?:INR|Rs)\b", re.IGNORECASE)
+CLAUSE_END = re.compile(r",\s+")
+TRAILING_INCOMPLETE = re.compile(r"(?:₹|\bINR\b|\bRs\.?|\d[,\d.]*)\s*$", re.IGNORECASE)
 
 
 async def speech_chunks(text, lang):
@@ -458,11 +459,24 @@ async def speech_chunks(text, lang):
         while (match := SENTENCE_END.search(pending)) and match.end() >= 35:
             phrase, pending = pending[: match.end()], pending[match.end() :]
             yield spoken(phrase, lang)
-        if len(pending) < 80 or PROTECTED.search(pending):
+        if (
+            len(pending) >= 48
+            and (cm := CLAUSE_END.search(pending, 28))
+            and not TRAILING_INCOMPLETE.search(pending[: cm.end()])
+        ):
+            phrase, pending = pending[: cm.end()], pending[cm.end() :]
+            yield spoken(phrase, lang)
+            continue
+        if len(pending) < 80 or TRAILING_INCOMPLETE.search(pending):
             continue
         # The last word may be an unfinished model token.
         first, sep, last = pending.rpartition(" ")
-        if sep and first.strip() and first.split()[-1].casefold() not in prefixes:
+        if (
+            sep
+            and first.strip()
+            and first.split()[-1].casefold() not in prefixes
+            and not TRAILING_INCOMPLETE.search(first)
+        ):
             yield spoken(first + sep, lang)
             pending = last
     if pending:
