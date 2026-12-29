@@ -148,8 +148,8 @@ def make_tts(
         loudness=V.loudness if voice_model == "bulbul:v4-flash" else None,
         speaker=voice_speaker,
         pace=voice_pace,
-        min_buffer_size=200,
-        max_chunk_length=500,
+        min_buffer_size=30,
+        max_chunk_length=150,
         temperature=V.temperature,
         target_language_code=fallback_lang + "-IN",
     )
@@ -174,14 +174,14 @@ def make_session(voice):
         user_away_timeout=None,
         stt=make_stt(),
         tts=voice,
-        # Require sustained speech, retain the onset, and allow brief natural breaths
-        # (0.55s) so opening greetings like 'Namaskara...' don't split into two turns.
+        # Keep VAD silence tight (0.28s) so it does not stack with LiveKit's endpointing
+        # min_delay (0.30s) into >1s dead air; GREETING_ONLY still holds 1.2s for bare greetings.
         vad=silero.VAD.load(
             activation_threshold=0.72,
             deactivation_threshold=0.52,
-            min_speech_duration=0.22,
-            min_silence_duration=0.55,
-            prefix_padding_duration=0.35,
+            min_speech_duration=0.20,
+            min_silence_duration=0.28,
+            prefix_padding_duration=0.30,
         ),
         llm=model(),
     )
