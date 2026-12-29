@@ -617,6 +617,7 @@ async def entry(ctx: JobContext):
             await asyncio.to_thread(
                 pg_repo.save_call_record,
                 room_name=room_name,
+                direction="inbound" if room_name.startswith("call-") else "browser_trial",
                 primary_language=assistant.locked or assistant.detected or fallback_lang,
                 started_at=started_at,
                 ended_at=datetime.now(UTC),

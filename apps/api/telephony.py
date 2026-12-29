@@ -15,6 +15,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 from apps import config
 from apps.api.onboarding import CurrentEmployee
+from apps.api.plivo_stream import create_stream_token
 
 router = APIRouter(tags=["telephony"])
 
@@ -36,7 +37,7 @@ def compute_plivo_v3_signature(
     base = urlunsplit((parts.scheme, parts.netloc, parts.path, sorted_qs, ""))
     if method.upper() == "POST" and post_params:
         body_concat = "".join(f"{k}{post_params[k]}" for k in sorted(post_params))
-        sep = "." if not sorted_qs else "&"
+        sep = "." if sorted_qs else "?"
         payload = f"{base}{sep}{body_concat}.{nonce}"
     else:
         payload = f"{base}.{nonce}"
@@ -92,13 +93,14 @@ def build_answer_xml(
     sip_domain: str,
     fallback_staff_number: str,
     events_url: str,
+    stream_ws_url: str = "",
     failover: bool = False,
 ) -> str:
-    """Build Plivo XML routing inbound India calls to self-hosted LiveKit SIP or staff fallback."""
+    """Build Plivo XML routing inbound India calls to LiveKit SIP, Bidirectional Stream, or staff fallback."""
     safe_caller = xml_escape(_digits_only(caller_id) or "unknown")
     safe_fallback = xml_escape(_digits_only(fallback_staff_number))
 
-    if failover or not sip_domain:
+    if failover or (not sip_domain and not stream_ws_url):
         if safe_fallback:
             return (
                 '<?xml version="1.0" encoding="UTF-8"?>'
@@ -112,6 +114,22 @@ def build_answer_xml(
             '<?xml version="1.0" encoding="UTF-8"?>'
             "<Response>"
             "<Speak>Thank you for calling MyMane. Our team is currently busy and will call you back shortly.</Speak>"
+            "</Response>"
+        )
+
+    if stream_ws_url and not sip_domain:
+        status_attr = (
+            f' statusCallbackUrl="{xml_escape(events_url)}" statusCallbackMethod="POST"'
+            if events_url
+            else ""
+        )
+        return (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            "<Response>"
+            '<Stream bidirectional="true" keepCallAlive="true"'
+            f' contentType="audio/x-l16;rate=16000"{status_attr}>'
+            f"{xml_escape(stream_ws_url)}"
+            "</Stream>"
             "</Response>"
         )
 
@@ -162,6 +180,13 @@ async def plivo_answer(
     fallback_staff = os.getenv("MYMANE_FALLBACK_STAFF_NUMBER", "").strip()
     public_base = os.getenv("MYMANE_PUBLIC_API_BASE_URL", "").strip().rstrip("/")
     events_url = f"{public_base}/api/telephony/plivo/events" if public_base else ""
+    stream_ws_url = ""
+    if not sip_domain and public_base and not failover:
+        ws_base = re.sub(r"^http", "ws", public_base, count=1, flags=re.IGNORECASE)
+        auth_token = os.getenv("PLIVO_AUTH_TOKEN", "").strip()
+        call_uuid = params.get("CallUUID") or params.get("RequestUUID") or ""
+        token = create_stream_token(call_uuid=call_uuid, caller=caller_id, auth_token=auth_token)
+        stream_ws_url = f"{ws_base}/api/telephony/plivo/stream?token={token}"
 
     xml = build_answer_xml(
         to_number=to_number,
@@ -169,6 +194,7 @@ async def plivo_answer(
         sip_domain=sip_domain,
         fallback_staff_number=fallback_staff,
         events_url=events_url,
+        stream_ws_url=stream_ws_url,
         failover=bool(failover),
     )
     return Response(content=xml, media_type="application/xml")
