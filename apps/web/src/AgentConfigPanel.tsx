@@ -13,6 +13,9 @@ type ConfigRevision = {
   voiceModel:
     | "bulbul:v3"
     | "bulbul:v4-flash"
+    | "eleven_v3_conversational"
+    | "eleven_v4"
+    | "eleven_v4_turbo"
     | "eleven_v3"
     | "eleven_flash_v2_5"
     | "eleven_multilingual_v2";
@@ -218,6 +221,15 @@ export function AgentConfigPanel({
                     Sarvam · Bulbul v4 Flash (Kannada-first)
                   </option>
                   <option value="bulbul:v3">Sarvam · Bulbul v3</option>
+                  <option value="eleven_v3_conversational">
+                    ElevenLabs · Eleven v3 Conversational (Fastest Kannada)
+                  </option>
+                  <option value="eleven_v4">
+                    ElevenLabs · Eleven v4 (Kannada + 129 langs)
+                  </option>
+                  <option value="eleven_v4_turbo">
+                    ElevenLabs · Eleven v4 Turbo (Kannada)
+                  </option>
                   <option value="eleven_v3">
                     ElevenLabs · Eleven v3 (Kannada + Multilingual)
                   </option>

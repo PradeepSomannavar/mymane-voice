@@ -4,9 +4,10 @@ import {
   ChevronRight,
   Download,
   MessageSquareText,
+  Play,
   RefreshCw,
-  ShieldCheck,
   Trash2,
+  Volume2,
 } from "lucide-react";
 import type { AuthSession } from "./auth";
 import type { Line } from "./trial";
@@ -184,6 +185,7 @@ export function CallHistoryPanel({
   );
   const [category, setCategory] = useState<CategoryKey>("all");
   const [query, setQuery] = useState("");
+  const [audioUrl, setAudioUrl] = useState("");
   const [playbackNote, setPlaybackNote] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -218,6 +220,7 @@ export function CallHistoryPanel({
 
   async function openCall(callId: string) {
     if (!session) return;
+    setAudioUrl("");
     setPlaybackNote("");
     setError("");
     setBusy(true);
@@ -241,6 +244,7 @@ export function CallHistoryPanel({
   async function requestPlayback(callId: string) {
     if (!session) return;
     setError("");
+    setAudioUrl("");
     setPlaybackNote("");
     setBusy(true);
     try {
@@ -252,9 +256,13 @@ export function CallHistoryPanel({
       if (!res.ok) {
         throw new Error(data.detail || `Playback blocked (${res.status}).`);
       }
-      setPlaybackNote(
-        `Playback authorized (${data.contentType}, ${data.durationSeconds}s). Expires ${new Date(data.expiresAt).toLocaleTimeString()}.`,
-      );
+      if (data.streamUrl) {
+        setAudioUrl(data.streamUrl);
+      } else {
+        setPlaybackNote(
+          `Playback authorized (${data.contentType}, ${data.durationSeconds}s).`,
+        );
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Recording playback denied.",
@@ -562,18 +570,45 @@ export function CallHistoryPanel({
               <>
                 <dt>Recording</dt>
                 <dd>
-                  <button
-                    className="btn btn-secondary"
-                    style={{ height: 30, fontSize: 12 }}
-                    type="button"
-                    disabled={busy || selected.recording.expired}
-                    onClick={() => void requestPlayback(selected.id)}
-                  >
-                    <ShieldCheck />
-                    {selected.recording.expired
-                      ? "Expired (90-day policy)"
-                      : "Authorize playback"}
-                  </button>
+                  {audioUrl ? (
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 10,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <audio
+                        controls
+                        autoPlay
+                        src={audioUrl}
+                        style={{ height: 34, width: 320, maxWidth: "100%" }}
+                      />
+                      <a
+                        className="btn btn-secondary"
+                        style={{ height: 32, fontSize: 12 }}
+                        href={audioUrl}
+                        download={`${selected.roomName}.wav`}
+                      >
+                        <Download />
+                        Download
+                      </a>
+                    </div>
+                  ) : (
+                    <button
+                      className="btn btn-secondary"
+                      style={{ height: 32, fontSize: 12 }}
+                      type="button"
+                      disabled={busy || selected.recording.expired}
+                      onClick={() => void requestPlayback(selected.id)}
+                    >
+                      <Play />
+                      {selected.recording.expired
+                        ? "Expired (90-day policy)"
+                        : `Play recording (${fmtLen(selected.recording.durationSeconds)})`}
+                    </button>
+                  )}
                 </dd>
               </>
             )}
@@ -749,7 +784,26 @@ export function CallHistoryPanel({
                       )}
                     </td>
                     <td style={{ whiteSpace: "nowrap" }}>
-                      {fmtLen(c.durationSeconds)}
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 6,
+                        }}
+                      >
+                        {fmtLen(c.durationSeconds)}
+                        {c.recording?.playable && (
+                          <span
+                            title="Audio recording saved"
+                            style={{
+                              display: "inline-flex",
+                              color: "var(--muted)",
+                            }}
+                          >
+                            <Volume2 size={14} />
+                          </span>
+                        )}
+                      </span>
                     </td>
                     <td>
                       <button

@@ -24,6 +24,9 @@ FallbackLang = Literal["kn", "en", "hi", "mr"]
 VoiceModel = Literal[
     "bulbul:v3",
     "bulbul:v4-flash",
+    "eleven_v3_conversational",
+    "eleven_v4",
+    "eleven_v4_turbo",
     "eleven_v3",
     "eleven_flash_v2_5",
     "eleven_multilingual_v2",
