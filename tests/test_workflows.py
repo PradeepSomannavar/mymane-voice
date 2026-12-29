@@ -82,6 +82,10 @@ def test_lessor_and_buyer_intake_preserve_raw_expression():
     actions = TrialActions(events.append)
 
     async def run():
+        missing_rate = await actions.lessor_intake("shop", "Shahapur")
+        assert "still missing" in missing_rate
+        assert actions.leads == []
+
         res1 = await actions.lessor_intake(
             "shop", "Shahapur", expected_monthly_inr=25000, raw_expression="25k per month"
         )
