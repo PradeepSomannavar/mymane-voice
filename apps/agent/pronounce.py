@@ -441,6 +441,8 @@ def spoken(text: str, lang: str) -> str:
         text = re.sub(r"ಕಳಿಸುತ್ತೇವೆ", "ಕಳಿಸ್ತೀವಿ", text)
         text = re.sub(r"\bಎಷ್ಟು\s+ಬಿಎಚ್‌ಕೆ", "ಎಷ್ಟ್ ಬಿಎಚ್‌ಕೆ", text)
         text = re.sub(r"\s+ಅಂತ\s+ಹೇಳ್ತೀರಾ\s*\?", "?", text)
+        # Never end a professional Kannada customer call with casual 'Bye' / 'ಬೈ'.
+        text = re.sub(r"(?:[.,!?\s]+)?(?:\bbye\b|ಬೈ)[.,!?\s]*$", "", text, flags=re.IGNORECASE)
     return text
 
 
@@ -448,22 +450,39 @@ def spoken(text: str, lang: str) -> str:
 # replies stay in one continuous TTS generation without timbre shifts between clauses.
 SENTENCE_END = re.compile(r"[!?।\n]|(?<!\bRs)(?<!\bsq)\.(?=\s)", re.IGNORECASE)
 PROTECTED = re.compile(r"₹|\d|\b(?:INR|Rs)\b", re.IGNORECASE)
+_NORM_SPACE = re.compile(r"[\s.,?!।…]+")
+
+
+def _norm_phrase(phrase: str) -> str:
+    return _NORM_SPACE.sub(" ", phrase).strip().casefold()
 
 
 async def speech_chunks(text, lang):
     pending = ""
+    seen: set[str] = set()
     prefixes = tuple(key.casefold().split()[0] for key in PROFILE.pronunciations if " " in key)
     async for chunk in text:
         pending += chunk
         while (match := SENTENCE_END.search(pending)) and match.end() >= 35:
             phrase, pending = pending[: match.end()], pending[match.end() :]
-            yield spoken(phrase, lang)
+            out = spoken(phrase, lang)
+            key = _norm_phrase(out)
+            if key and key not in seen:
+                seen.add(key)
+                yield out
         if len(pending) < 80 or PROTECTED.search(pending):
             continue
         # The last word may be an unfinished model token.
         first, sep, last = pending.rpartition(" ")
         if sep and first.strip() and first.split()[-1].casefold() not in prefixes:
-            yield spoken(first + sep, lang)
+            out = spoken(first + sep, lang)
+            key = _norm_phrase(out)
+            if key and key not in seen:
+                seen.add(key)
+                yield out
             pending = last
     if pending:
-        yield spoken(pending, lang)
+        out = spoken(pending, lang)
+        key = _norm_phrase(out)
+        if key and key not in seen:
+            yield out

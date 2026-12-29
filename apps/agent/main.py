@@ -102,7 +102,7 @@ def make_stt():
             keyterms=ELEVENLABS_KEYTERMS,
             commit_strategy="vad",
             server_vad={
-                "vad_silence_threshold_secs": 0.45,
+                "vad_silence_threshold_secs": 0.65,
                 "min_speech_duration_ms": 100,
             },
             include_timestamps=False,
@@ -416,6 +416,8 @@ class Ananya(Agent):
                 " ask the next Flow 1 question (urgency / WhatsApp consent)."
                 " Never repeat the exact same question verbatim twice; if the caller's audio was"
                 " unclear, ask briefly in 4-6 words ('ಕ್ಷಮಿಸಿ, ಕ್ಲಿಯರ್ ಆಗ್ಲಿಲ್ಲ, ಇನ್ನೊಮ್ಮೆ ಹೇಳ್ತೀರಾ?')."
+                " Never say casual 'Bye' or 'ಬೈ' or textbook 'ಧನ್ಯವಾದ' — always close politely"
+                " and professionally with 'ನಮಸ್ಕಾರ' (e.g., 'ಸರಿ [name], ನಮಸ್ಕಾರ.')."
             )
         elif effective_lang == "mr":
             instructions += (
