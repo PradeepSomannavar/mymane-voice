@@ -122,8 +122,9 @@ def test_noise_guard_keeps_voice_interruptions(monkeypatch):
     assert thresholds["activation_threshold"] > thresholds["deactivation_threshold"]
     assert thresholds["prefix_padding_duration"] >= thresholds["min_speech_duration"] > 0.1
     options = session.call_args.kwargs["turn_handling"]["interruption"]
-    assert options["enabled"] and options["resume_false_interruption"]
-    assert 0.3 <= options["min_duration"] < options["false_interruption_timeout"]
+    assert options["enabled"] and options["min_words"] == 0
+    assert options["resume_false_interruption"] is False
+    assert options["min_duration"] >= 0.3
 
 
 def test_language_lock_recovers_from_opening_english_noise():
