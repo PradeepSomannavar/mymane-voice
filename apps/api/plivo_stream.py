@@ -131,6 +131,18 @@ async def plivo_audio_stream(
     outbound_tasks: set[asyncio.Task[None]] = set()
     ws_closed = asyncio.Event()
     stream_id_box: list[str] = [""]
+    out_buf = bytearray()
+
+    async def _send_clear_audio() -> None:
+        out_buf.clear()
+        if ws_closed.is_set() or not stream_id_box[0]:
+            return
+        try:
+            await websocket.send_text(
+                json.dumps({"event": "clearAudio", "streamId": stream_id_box[0]})
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("Plivo clearAudio skipped for %s: %s", room_name, exc)
 
     async def _forward_agent_track(track: rtc.Track) -> None:
         audio_stream = rtc.AudioStream(
@@ -138,7 +150,6 @@ async def plivo_audio_stream(
             sample_rate=STREAM_SAMPLE_RATE,
             num_channels=STREAM_CHANNELS,
         )
-        out_buf = bytearray()
         try:
             async for event in audio_stream:
                 if ws_closed.is_set():
@@ -190,6 +201,17 @@ async def plivo_audio_stream(
             task = asyncio.create_task(_forward_agent_track(track))
             outbound_tasks.add(task)
             task.add_done_callback(outbound_tasks.discard)
+
+    @room.on("data_received")
+    def _on_data_received(packet: rtc.DataPacket) -> None:
+        if packet.topic != "trial":
+            return
+        try:
+            payload = json.loads(packet.data.decode("utf-8"))
+        except Exception:  # noqa: BLE001
+            return
+        if payload.get("clearAudio"):
+            asyncio.create_task(_send_clear_audio())
 
     @room.on("participant_disconnected")
     def _on_agent_left(_participant: rtc.RemoteParticipant) -> None:

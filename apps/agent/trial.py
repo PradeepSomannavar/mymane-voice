@@ -94,6 +94,14 @@ class TrialActions:
         if self.notify:
             self.notify(label)
 
+    def _schedule_hangup(self, reason: str) -> None:
+        if self.ended_reason is not None:
+            return
+        self.ended_reason = reason
+        if self.hangup_sink is not None:
+            self.hangup_sink(reason)
+        self.report(f"Call ending · {reason}")
+
     def _switch_intent(self, intent: IntentKind) -> None:
         if self.active_intent != intent:
             self.active_intent = intent
@@ -237,6 +245,7 @@ class TrialActions:
         property_type: str = "property",
         locality: str = "",
         raw_expression: str = "",
+        end_call: bool = True,
     ) -> str:
         """Capture or correct a seller's explicit total asking price in rupees for this trial."""
         if asking_inr <= 0:
@@ -259,10 +268,17 @@ class TrialActions:
             "locality": locality.strip(),
             "asking_inr": asking_inr,
         }
+        if end_call and self.hangup_sink is not None:
+            self._schedule_hangup("completed")
+            return (
+                f"Seller listing details saved (asking INR {asking_inr}) and call hangup scheduled. "
+                "Ask no more questions, do not quote fees or repeat a summary; "
+                "speak one brief warm closing greeting with 'ನಮಸ್ಕಾರ' now."
+            )
         return (
             f"Seller listing details saved (asking INR {asking_inr}). "
             "Ask no more questions, do not quote fees or repeat a summary; "
-            "give one brief warm closing greeting with 'ನಮಸ್ಕಾರ' and immediately call end_call(reason='completed')."
+            "give one brief warm closing greeting with 'ನಮಸ್ಕಾರ'."
         )
 
     @function_tool
@@ -272,6 +288,7 @@ class TrialActions:
         locality: str,
         expected_monthly_inr: int | None = None,
         raw_expression: str = "",
+        end_call: bool = True,
     ) -> str:
         """Save an owner's shop, office, flat, or house lease/rent offer. Call ONLY AFTER the owner has given BOTH the area AND their expected rent or lease amount."""
         if not locality.strip():
@@ -296,9 +313,16 @@ class TrialActions:
             "locality": locality.strip(),
             "expected_monthly_inr": expected_monthly_inr,
         }
+        if end_call and self.hangup_sink is not None:
+            self._schedule_hangup("completed")
+            return (
+                "Owner lease details saved and call hangup scheduled. "
+                "Ask no more questions, do not quote fees or repeat a summary; "
+                "speak one brief warm closing greeting with 'ನಮಸ್ಕಾರ' now."
+            )
         return (
             "Owner lease details saved. Ask no more questions, do not quote fees or repeat a summary; "
-            "give one brief warm closing greeting with 'ನಮಸ್ಕಾರ' and immediately call end_call(reason='completed')."
+            "give one brief warm closing greeting with 'ನಮಸ್ಕಾರ'."
         )
 
     @function_tool
@@ -351,6 +375,7 @@ class TrialActions:
         timeline: str = "",
         whatsapp_opt_in: bool | None = None,
         caller_name: str = "",
+        end_call: bool = True,
     ) -> str:
         """Record a buyer, renter, lease-seeker, or PG caller's qualification details including timeline and WhatsApp consent."""
         mapped_intent: IntentKind = "lease_seek" if intent == "lease" else intent
@@ -370,10 +395,15 @@ class TrialActions:
         )
         if self._record_lead(lead):
             self.report("Caller qualification saved for team follow-up")
+        if end_call and self.hangup_sink is not None:
+            self._schedule_hangup("completed")
+            return (
+                "Qualification saved and call hangup scheduled. Do NOT repeat or summarize their details; "
+                "speak one brief warm closing greeting with their name and 'ನಮಸ್ಕಾರ' now."
+            )
         return (
             "Qualification saved. Do NOT repeat or summarize their details; "
-            "give one brief warm closing greeting with their name and 'ನಮಸ್ಕಾರ', "
-            "and immediately call end_call(reason='completed')."
+            "give one brief warm closing greeting with their name and 'ನಮಸ್ಕಾರ'."
         )
 
     @function_tool
@@ -382,6 +412,7 @@ class TrialActions:
         topic: str,
         caller_question: str,
         caller_name: str = "",
+        end_call: bool = True,
     ) -> str:
         """Log a callback when an information request has no approved knowledge base answer, or for complaints, existing deals, or home loans."""
         clean_q = caller_question.strip() or topic.strip()
@@ -390,10 +421,13 @@ class TrialActions:
         self.requests.add("callback")
         self._emit_task("callback", summary)
         self.report(f"Callback logged · {topic.strip() or 'Information'}")
-        return (
-            "Callback logged. Tell the caller our team will call back with the details, "
-            "say 'ನಮಸ್ಕಾರ', and immediately call end_call(reason='completed')."
-        )
+        if end_call and self.hangup_sink is not None:
+            self._schedule_hangup("completed")
+            return (
+                "Callback logged and call hangup scheduled. "
+                "Tell the caller our team will call back with the details and close with 'ನಮಸ್ಕಾರ' now."
+            )
+        return "Callback logged. Tell the caller our team will call back with the details and close with 'ನಮಸ್ಕಾರ'."
 
     @function_tool
     async def staff_request(self, kind: Literal["handover", "callback"]) -> str:
