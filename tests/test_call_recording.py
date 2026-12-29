@@ -69,6 +69,25 @@ def test_call_audio_recorder_mixes_caller_and_resampled_agent_to_wav(tmp_path: P
     assert abs(int(samples[10000]) - 2000) <= 5
 
 
+def test_call_audio_recorder_truncates_unplayed_agent_audio_on_barge_in(tmp_path: Path):
+    clock = _FakeClock()
+    rec = CallAudioRecorder(clock=clock)
+
+    # Agent TTS buffers 2.0s of audio in a burst at t=0.0s
+    agent_pcm = np.full(SAMPLE_RATE * 2, 2000, dtype=np.int16)
+    rec.record_agent_frame(_FakeFrame(agent_pcm.tobytes(), sample_rate=16000, num_channels=1))
+
+    # Caller interrupts at t=0.5s -> unplayed tail [0.5s..2.0s] must be dropped
+    clock.now = 0.5
+    rec.truncate_agent_at_now()
+
+    res = rec.save(tmp_path, "trial-barge-in")
+    assert res is not None
+    with wave.open(str(tmp_path / res.storage_key), "rb") as wf:
+        samples = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16)
+    assert samples.size == SAMPLE_RATE // 2
+
+
 def test_recording_playback_grant_and_stream_endpoint(tmp_path: Path, monkeypatch):
     rec_dir = tmp_path / "recordings"
     rec_dir.mkdir()
