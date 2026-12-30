@@ -230,9 +230,8 @@ def make_session(voice):
     return AgentSession(
         turn_handling={
             "preemptive_generation": {"enabled": True},
-            # 0.65s silence gives real phone callers time to pause mid-sentence ("मेरा बजट... 1 करोड़")
-            # without Dhvani cutting in too fast or repeating the same question.
-            "endpointing": {"mode": "fixed", "min_delay": 0.65, "max_delay": 1.2},
+            # 0.50s silence sweet spot with Voice Isolator active: snappy responses without cutting callers off.
+            "endpointing": {"mode": "fixed", "min_delay": 0.50, "max_delay": 1.0},
             "interruption": {
                 "mode": "vad",
                 "enabled": True,
@@ -252,7 +251,7 @@ def make_session(voice):
             activation_threshold=0.72,
             deactivation_threshold=0.50,
             min_speech_duration=0.20,
-            min_silence_duration=0.55,
+            min_silence_duration=0.45,
             prefix_padding_duration=0.30,
         ),
         llm=model(),
@@ -781,10 +780,10 @@ async def entry(ctx: JobContext):
             return
         lang = assistant.locked or assistant.detected or fallback_lang
         closing_map = {
-            "kn": "ನಮ್ಮ ಟೀಮ್ ನಿಮಗೆ ಕಾಲ್ ಬ್ಯಾಕ್ ಮಾಡಿ ಮುಂದೆ ಡೀಟೇಲ್ಸ್ ಶೇರ್ ಮಾಡ್ತಾರೆ, ಫೋನ್ ಮಾಡಿದ್ದಕ್ಕೆ ಥ್ಯಾಂಕ್ಸ್, ನಮಸ್ಕಾರ.",
-            "hi": "हमारी टीम आपको थोड़ी देर में कॉल बैक करके सारी जानकारी देगी, कॉल करने के लिए धन्यवाद, नमस्कार।",
-            "mr": "आमची टीम तुम्हाला थोड्याच वेळात कॉल बॅक करून सर्व माहिती देईल, कॉल केल्याबद्दल धन्यवाद, नमस्कार.",
-            "en": "Our team will call you back shortly with the full details. Thank you for calling MyMane, Namaskara.",
+            "kn": "ನಮ್ಮ ಟೀಮ್ ನಿಮಗೆ ಸ್ವಲ್ಪ ಹೊತ್ತಲ್ಲೇ ಕಾಲ್ ಬ್ಯಾಕ್ ಮಾಡಿ ಮುಂದೆ ಡೀಟೇಲ್ಸ್ ಶೇರ್ ಮಾಡ್ತಾರೆ.",
+            "hi": "हमारी टीम आपको थोड़ी देर में कॉल बैक करके सारी जानकारी देगी।",
+            "mr": "आमची टीम तुम्हाला थोड्याच वेळात कॉल बॅक करून पुढची माहिती देईल.",
+            "en": "Our team will call you back shortly with the full details.",
         }
         try:
             await session.say(closing_map.get(lang, closing_map["kn"]))

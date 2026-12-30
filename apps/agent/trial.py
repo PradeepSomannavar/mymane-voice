@@ -280,12 +280,12 @@ class TrialActions:
             return (
                 f"Seller listing details saved (asking INR {asking_inr}) and call hangup scheduled. "
                 "Ask no more questions, do not quote fees or repeat a summary; "
-                "speak one brief warm closing greeting with 'ನಮಸ್ಕಾರ' now."
+                "close warmly and naturally in one brief sentence (do NOT say 'ನಮಸ್ಕಾರ')."
             )
         return (
             f"Seller listing details saved (asking INR {asking_inr}). "
             "Ask no more questions, do not quote fees or repeat a summary; "
-            "give one brief warm closing greeting with 'ನಮಸ್ಕಾರ'."
+            "close warmly and naturally in one brief sentence (do NOT say 'ನಮಸ್ಕಾರ')."
         )
 
     @function_tool
@@ -325,11 +325,11 @@ class TrialActions:
             return (
                 "Owner lease details saved and call hangup scheduled. "
                 "Ask no more questions, do not quote fees or repeat a summary; "
-                "speak one brief warm closing greeting with 'ನಮಸ್ಕಾರ' now."
+                "close warmly and naturally in one brief sentence (do NOT say 'ನಮಸ್ಕಾರ')."
             )
         return (
             "Owner lease details saved. Ask no more questions, do not quote fees or repeat a summary; "
-            "give one brief warm closing greeting with 'ನಮಸ್ಕಾರ'."
+            "close warmly and naturally in one brief sentence (do NOT say 'ನಮಸ್ಕಾರ')."
         )
 
     @function_tool
@@ -406,11 +406,11 @@ class TrialActions:
             self._schedule_hangup("completed")
             return (
                 "Qualification saved and call hangup scheduled. Do NOT repeat or summarize their details; "
-                "speak one brief warm closing greeting with their name and 'ನಮಸ್ಕಾರ' now."
+                "close warmly and naturally in one brief sentence with their name (do NOT say 'ನಮಸ್ಕಾರ')."
             )
         return (
             "Qualification saved. Do NOT repeat or summarize their details; "
-            "give one brief warm closing greeting with their name and 'ನಮಸ್ಕಾರ'."
+            "close warmly and naturally in one brief sentence with their name (do NOT say 'ನಮಸ್ಕಾರ')."
         )
 
     @function_tool
@@ -432,9 +432,9 @@ class TrialActions:
             self._schedule_hangup("completed")
             return (
                 "Callback logged and call hangup scheduled. "
-                "Tell the caller our team will call back with the details and close with 'ನಮಸ್ಕಾರ' now."
+                "Tell the caller our team will call back with the details and close naturally (do NOT say 'ನಮಸ್ಕಾರ')."
             )
-        return "Callback logged. Tell the caller our team will call back with the details and close with 'ನಮಸ್ಕಾರ'."
+        return "Callback logged. Tell the caller our team will call back with the details and close naturally."
 
     @function_tool
     async def staff_request(self, kind: Literal["handover", "callback"]) -> str:
@@ -476,4 +476,4 @@ class TrialActions:
         if self.hangup_sink is not None:
             self.hangup_sink(reason)
         self.report(f"Call ending · {reason}")
-        return "Call hangup scheduled after your closing greeting finishes playing. Speak one brief polite closing with 'ನಮಸ್ಕಾರ' now."
+        return "Call hangup scheduled after your closing finishes playing. Speak one brief natural closing now (do NOT say 'ನಮಸ್ಕಾರ')."

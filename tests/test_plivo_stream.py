@@ -109,7 +109,7 @@ def test_end_call_tool_triggers_hangup_sink():
     result = asyncio.run(actions.end_call(reason="abuse_confirmed"))
     assert actions.ended_reason == "abuse_confirmed"
     assert reasons == ["abuse_confirmed"]
-    assert "ನಮಸ್ಕಾರ" in result
+    assert "Call hangup scheduled" in result
 
 
 def test_lessor_intake_schedules_hangup_directly_without_second_tool_hop():
