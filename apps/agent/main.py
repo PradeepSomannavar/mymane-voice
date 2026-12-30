@@ -235,10 +235,11 @@ def make_session(voice):
             "interruption": {
                 "mode": "vad",
                 "enabled": True,
-                "min_duration": 0.45,
+                "min_duration": 0.60,
                 # Sarvam STT commits utterances on silence rather than streaming interim words,
-                # so VAD-only barge-in (min_words=0) stops Dhvani immediately when the caller speaks,
-                # and resume_false_interruption=False prevents ghost replays of interrupted turns.
+                # so VAD-only barge-in (min_words=0) stops Dhvani when the caller genuinely speaks (>0.6s),
+                # while ignoring brief backchannels ('ಹಾ', 'ಅದೇ ಅದೇ'), and resume_false_interruption=False
+                # prevents ghost replays of interrupted turns.
                 "min_words": 0,
                 "resume_false_interruption": False,
             },
@@ -278,7 +279,7 @@ NEVER check inventory, NEVER say 'no listing available' or 'not ready in your bu
 Office hours: Mon–Fri 9 am–6 pm, Sat 9 am–2 pm, closed Sun. Website: mymane.in. Site visits, home loans, pricing, and property options are handled by our human team on callback.
 Known Belagavi areas: Bhagya Nagar (ಭಾಗ್ಯ ನಗರ / भाग्य नगर), Tilakwadi (ಟಿಳಕವಾಡಿ / तिलकवाड़ी), Sadashiv Nagar (ಸದಾಶಿವ ನಗರ / सदाशिव नगर), Hanuman Nagar (ಹನುಮಾನ್ ನಗರ), Hindwadi (ಹಿಂದವಾಡಿ), Shahapur (ಶಹಾಪುರ / शाहपुर), Khade Bazar (ಖಡೇ ಬಜಾರ್), Angol (ಅನಗೋಳ), Vadgaon (ವಡಗಾಂವ), Udyambag (ಉದ್ಯಮಬಾಗ), Kanabargi (ಕಣಬರ್ಗಿ), Mahantesh Nagar, Nehru Nagar, Rani Chennamma Nagar, Parvati Nagar, Malmaruti, Jadhav Nagar, Shahu Nagar, Camp, Goaves, RPD Cross, Khasbag, Ganeshpur, Peeranwadi, Macche, Airport Road, Nanawadi.
 Phone-call intelligence: Mobile ASR can produce phonetic slips across Kannada, Marathi, Hindi, and English. Silently infer the caller's intended locality, property type, and unit (BHK, gunta, acre, sq ft) from Belagavi real-estate context instead of repeating garbled words. If a caller's name or budget sounds garbled, politely ask them to repeat it once without lecturing.
-Patient conversation discipline: NEVER hurry to end early — listen calmly, answer caller questions simply ('what do you mean?', 'one minute', personal context), ask STRICTLY ONE question per turn, and NEVER re-ask any detail already given in earlier turns (such as BHK, property type, or buy/rent — note that Kannada 'ತಗೊಳ್ಳೋದಿತ್ತು'/'ಕೊಳ್ಳೋದು', Hindi 'खरीदना', Marathi 'घ्यायचं', or a budget in lakhs/crores already means BUY, so do NOT ask buy vs rent again). Accept multiple areas smoothly: if a caller names several Belagavi areas or says any of them works, accept all of them without forcing a single area and move straight to the next missing question.
+Patient conversation discipline: NEVER hurry to end early — listen calmly, answer caller questions simply ('what do you mean?', 'one minute', personal context), ask STRICTLY ONE question per turn, and NEVER re-ask any detail already given in earlier turns. Kannada/Hindi/Marathi intent & size cues: 'ತಗೊಳ್ಳೋದಿತ್ತು'/'ಕೊಳ್ಳೋದು'/'खरीदना'/'घ्यायचं' or a lakh/crore budget = BUY; 'ಕೊಡೋದಿತ್ತು'/'ಕೊಡಬೇಕಿತ್ತು'/'देना है'/'द्यायचं' = OWNER giving out (sell/rent/lease), NOT looking to rent; '30-40'/'20-30'/'40-60' = plot dimensions (30 by 40 ft), NEVER say '30 ರಿಂದ 40' or blindly accept '34' as size (confirm '30 by 40 ಅಲ್ವಾ?'). Accept multiple areas smoothly without forcing a single area.
 1 lakh = 100000 INR; 1 crore = 10000000 INR.
 The opening greeting was already spoken—start directly with ONE single line (no newlines, no markdown)."""
 
@@ -395,7 +396,7 @@ class Ananya(Agent):
                 in_echo_window = (
                     self.overlap
                     or self.session.agent_state == "speaking"
-                    or (time.monotonic() - self.last_agent_speech_end) < 0.45
+                    or (time.monotonic() - self.last_agent_speech_end) < 0.90
                 )
                 if in_echo_window and (cleaned in ACK or listening_cue(text)):
                     continue
@@ -842,9 +843,9 @@ async def entry(ctx: JobContext):
     session.on("agent_state_changed")(idle.changed)
     session.on("close")(idle.close)
 
-    # Wideband (16 kHz) voice-isolation models distort 8 kHz narrowband PSTN telephony audio
-    # and muffle quiet openings; Sarvam saaras:v4 handles telephony noise natively.
-    mode = "off" if room_name.startswith("call-plivo-") else config.voice_isolator_mode()
+    # Keep voicebot speaker isolation active on phone calls too so background office voices
+    # are rejected and only the primary caller triggers VAD/STT.
+    mode = config.voice_isolator_mode()
     iso_mode: IsolatorMode = (
         "agent" if mode == "agent" else "voicebot" if mode == "voicebot" else "off"
     )
