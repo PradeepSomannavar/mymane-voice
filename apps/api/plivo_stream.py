@@ -26,9 +26,9 @@ router = APIRouter(tags=["telephony"])
 
 STREAM_SAMPLE_RATE = 16000
 STREAM_CHANNELS = 1
-FRAME_SAMPLES = 320  # 20 ms at 16 kHz
-FRAME_BYTES = FRAME_SAMPLES * 2  # int16 mono = 640 bytes
-OUTBOUND_BATCH_BYTES = FRAME_BYTES * 2  # 40 ms chunks = 1280 bytes (4x fewer WS frames)
+FRAME_SAMPLES = 160  # 10 ms at 16 kHz (native WebRTC APM frame size)
+FRAME_BYTES = FRAME_SAMPLES * 2  # int16 mono = 320 bytes
+OUTBOUND_BATCH_BYTES = 640 * 2  # 40 ms chunks = 1280 bytes (4x fewer WS frames)
 STREAM_TOKEN_TTL_SECONDS = 120
 _SAFE_UUID = re.compile(r"[^A-Za-z0-9_-]+")
 
@@ -236,7 +236,15 @@ async def plivo_audio_stream(
             asyncio.create_task(websocket.close(code=1000, reason="Call ended by agent"))
 
     pcm_buf = bytearray()
-    inbound_gain = float(os.getenv("MYMANE_PLIVO_INBOUND_GAIN", "1.2"))
+    inbound_gain = float(os.getenv("MYMANE_PLIVO_INBOUND_GAIN", "1.0"))
+    # Sub-millisecond WebRTC APM: removes telecom hum and steady/room noise without
+    # speaker-enrollment gating (never clips foreground caller words or boosts distant voices).
+    apm = rtc.AudioProcessingModule(
+        echo_cancellation=False,
+        noise_suppression=True,
+        high_pass_filter=True,
+        auto_gain_control=False,
+    )
     try:
         lk_token = _build_livekit_token(room_name, caller)
         await room.connect(livekit_url, lk_token)
@@ -271,6 +279,7 @@ async def plivo_audio_stream(
                         num_channels=STREAM_CHANNELS,
                         samples_per_channel=FRAME_SAMPLES,
                     )
+                    apm.process_stream(frame)
                     await source.capture_frame(frame)
             elif ev == "stop":
                 logger.info("Plivo stream stopped by carrier: room=%s", room_name)

@@ -236,13 +236,14 @@ def make_session(voice):
         user_away_timeout=None,
         stt=make_stt(),
         tts=voice,
-        # Single clean Silero VAD tuned for PSTN calls (ignores soft background chatter).
+        # Telephony-tuned Silero VAD: high activation threshold ignores distant room voices,
+        # while wide hysteresis (0.45 deactivation + 0.35s prefix padding) preserves soft starts/ends.
         vad=silero.VAD.load(
-            activation_threshold=0.68,
+            activation_threshold=0.72,
             deactivation_threshold=0.45,
-            min_speech_duration=0.20,
+            min_speech_duration=0.22,
             min_silence_duration=0.45,
-            prefix_padding_duration=0.30,
+            prefix_padding_duration=0.35,
         ),
         llm=model(),
     )
@@ -863,9 +864,10 @@ async def entry(ctx: JobContext):
     session.on("agent_state_changed")(idle.changed)
     session.on("close")(idle.close)
 
-    # Keep voicebot speaker isolation active on phone calls too so background office voices
-    # are rejected and only the primary caller triggers VAD/STT.
-    mode = config.voice_isolator_mode()
+    # Plivo PSTN calls already pass through sub-ms WebRTC APM (noise_suppression + high_pass_filter)
+    # in plivo_stream.py; skip the wideband 16 kHz voicebot speaker-enrollment gate on narrowband PSTN
+    # so caller sentences never vanish during enrollment or low-band consonants.
+    mode = "off" if room_name.startswith("call-plivo-") else config.voice_isolator_mode()
     iso_mode: IsolatorMode = (
         "agent" if mode == "agent" else "voicebot" if mode == "voicebot" else "off"
     )
