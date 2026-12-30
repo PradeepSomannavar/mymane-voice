@@ -17,6 +17,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 from livekit import api, rtc
+import numpy as np
 
 from apps import config
 
@@ -30,6 +31,15 @@ FRAME_BYTES = FRAME_SAMPLES * 2  # int16 mono = 640 bytes
 OUTBOUND_BATCH_BYTES = FRAME_BYTES * 2  # 40 ms chunks = 1280 bytes (4x fewer WS frames)
 STREAM_TOKEN_TTL_SECONDS = 120
 _SAFE_UUID = re.compile(r"[^A-Za-z0-9_-]+")
+
+
+def _boost_pstn_pcm(pcm_bytes: bytes, gain: float) -> bytes:
+    """Apply gentle gain boost with clipping to quiet PSTN inbound PCM16 audio."""
+    if gain <= 1.0 or not pcm_bytes:
+        return pcm_bytes
+    samples = np.frombuffer(pcm_bytes, dtype=np.int16).astype(np.float32)
+    boosted = np.clip(samples * gain, -32768.0, 32767.0).astype(np.int16)
+    return boosted.tobytes()
 
 
 def create_stream_token(
@@ -221,6 +231,7 @@ async def plivo_audio_stream(
             asyncio.create_task(websocket.close(code=1000, reason="Call ended by agent"))
 
     pcm_buf = bytearray()
+    inbound_gain = float(os.getenv("MYMANE_PLIVO_INBOUND_GAIN", "2.5"))
     try:
         lk_token = _build_livekit_token(room_name, caller)
         await room.connect(livekit_url, lk_token)
@@ -250,7 +261,7 @@ async def plivo_audio_stream(
                     chunk = bytes(pcm_buf[:FRAME_BYTES])
                     del pcm_buf[:FRAME_BYTES]
                     frame = rtc.AudioFrame(
-                        data=chunk,
+                        data=_boost_pstn_pcm(chunk, inbound_gain),
                         sample_rate=STREAM_SAMPLE_RATE,
                         num_channels=STREAM_CHANNELS,
                         samples_per_channel=FRAME_SAMPLES,

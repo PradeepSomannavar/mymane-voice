@@ -173,6 +173,7 @@ def make_stt():
         )
     return sarvam.STT(
         language="unknown",
+        mode="codemix",
         keyterms=SARVAM_KEYTERMS,
         flush_signal=True,
     )
