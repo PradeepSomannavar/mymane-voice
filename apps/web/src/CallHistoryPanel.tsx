@@ -597,7 +597,9 @@ export function CallHistoryPanel({
             )}
 
             <dt>Area</dt>
-            <dd>{selected.extracted?.area || selected.lead?.locality || "—"}</dd>
+            <dd>
+              {selected.extracted?.area || selected.lead?.locality || "—"}
+            </dd>
 
             <dt>Budget</dt>
             <dd>
