@@ -489,7 +489,7 @@ class Ananya(Agent):
                 "Use caller's name ONLY once after they share it and once at closing — NEVER on middle turns. "
                 "Natural examples: Name 'हो नक्की, तुमचं नाव?' | Area 'ओके [name], बेळगावात कोणत्या area मध्ये बघताय?' | "
                 "Budget 'ठीक आहे, budget किती range मध्ये आहे?' | Urgency 'ओके, किती urgent हवंय?' | "
-                "Close 'चालेल [name], आमची team थोड्या वेळात call back करून matching options आणि site visit details share करेल. Take care.' "
+                "Close 'चालेल [name], आमची team थोड्या वेळात call back करून matching options आणि site visit details share करेल. Have a nice day.' "
                 "Ask STRICTLY ONE question per turn (under 18 words). Never invent price ranges or quote fees."
             )
         elif effective_lang == "hi":
@@ -501,7 +501,7 @@ class Ananya(Agent):
                 "Use caller's name ONLY once after they share it and once at closing — NEVER on middle turns. "
                 "Natural examples: Name 'जी ज़रूर, आपका नाम?' | Area 'ओके [name], बेलगावी में किस area side देख रहे हैं?' | "
                 "Budget 'ठीक है, budget क्या range में देख रहे हैं?' | Urgency 'ओके, कितना urgent चाहिए?' | "
-                "Close 'ठीक है [name], हमारी team थोड़ी देर में call back करके matching options और site visit details share कर देगी. Take care.' "
+                "Close 'ठीक है [name], हमारी team थोड़ी देर में call back करके matching options और site visit details share कर देगी. Have a nice day.' "
                 "Ask STRICTLY ONE question per turn (under 18 words). Never invent price ranges or quote fees."
             )
         elif effective_lang == "en":
@@ -509,7 +509,7 @@ class Ananya(Agent):
                 "\nCRITICAL: Reply in warm, natural, concise Indian English ONLY (never stiff phrases like 'I have noted your details' or 'WhatsApp'/'active listing'). "
                 "Use crisp acks ('Okay', 'Got it', 'Sure') and use caller's name ONLY once after they share it and once at closing — NEVER on middle turns. "
                 "Natural examples: Name 'Sure, I can help with that. May I have your name?' | "
-                "Close 'Alright [name], our team will call you back shortly with matching options and site visit details. Take care.' "
+                "Close 'Alright [name], our team will call you back shortly with matching options and site visit details. Have a nice day.' "
                 "Ask STRICTLY ONE question per turn (under 18 words). Never invent price ranges or quote fees."
             )
         if self.instructions != instructions:
