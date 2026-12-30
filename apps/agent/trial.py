@@ -67,6 +67,8 @@ class TrialActions:
         knowledge_lookup: Callable[[str], list[Any]] | None = None,
         task_sink: Callable[..., Any] | None = None,
         hangup_sink: Callable[[str], Any] | None = None,
+        *,
+        require_saved_lead: bool = True,
     ) -> None:
         self.notify = notify
         self.repository = repository
@@ -74,6 +76,7 @@ class TrialActions:
         self.knowledge_lookup = knowledge_lookup
         self.task_sink = task_sink
         self.hangup_sink = hangup_sink
+        self.require_saved_lead = require_saved_lead
         self.ended_reason: str | None = None
         self.active_intent: IntentKind | None = None
         self.active_filters: dict[str, Any] = {}
@@ -465,12 +468,12 @@ class TrialActions:
         """
         if reason not in ("completed", "abuse_confirmed", "human_requested"):
             return "Invalid end_call reason. Continue helping the caller."
-        if reason == "completed" and not self.leads and not self.requests:
+        if self.require_saved_lead and reason == "completed" and not self.leads and not self.requests:
             return (
                 "Cannot end call as completed yet because no lead or callback has been saved. "
                 "Continue asking the next missing qualifying question."
             )
-        if reason == "human_requested" and not self.requests:
+        if self.require_saved_lead and reason == "human_requested" and not self.requests:
             return "Log staff_request(kind='callback') first before ending for a human request."
         self.ended_reason = reason
         if self.hangup_sink is not None:
