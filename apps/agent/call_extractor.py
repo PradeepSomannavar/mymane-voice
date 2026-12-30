@@ -35,7 +35,6 @@ Rules:
 - Match `callback_reason`, `request`, and `summary` STRICTLY to the caller's actual intent: NEVER mention 'matching options' or 'site visit' when the caller is an owner listing their own property to sell/rent/lease out!
 - Instagram video / website callers: If the caller saw a property on an Instagram video/reel or the MyMane website, mention 'Source: Instagram video' (or 'Source: Website') in `details` and `summary`, and set `callback_reason` to e.g. 'Share details and arrange site visit for property seen on Instagram video'.
 - Out-of-city callers (outside Belagavi) or wrong number / spam: Set `call_type` to 'Other', `callback_needed` to false, and `callback_reason` to ''.
-- Brokers / agents / builders: Clearly note 'Broker/Agent' (and agency name if mentioned) in `details` and `summary` so the team knows before calling back.
 - Never guess `wants_to: 'Rent'` when the caller never mentioned renting; if the caller only stated a property and a lakh/crore purchase-scale budget without saying rent/lease, classify as `Buy` (or `Information` if truly ambiguous).
 - If the caller says any area/place in Belagavi is okay (or prefers a quiet/main-road area), record `area` as 'Any area in Belagavi' (or 'Any quiet area in Belagavi') rather than leaving it blank or inventing a locality. If budget is flexible/exploring, record `budget` as 'Flexible'.
 - If the caller has multiple intents (e.g. wants to buy one property AND sell/rent out another), set primary fields to the main intent and clearly describe BOTH in `request`, `details`, and `summary`.
