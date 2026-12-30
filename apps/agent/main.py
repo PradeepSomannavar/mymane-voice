@@ -374,6 +374,7 @@ class Ananya(Agent):
         self.recovering = False
         self.started_monotonic = time.monotonic()
         self.overlap = False
+        self.last_agent_speech_end = 0.0
         self.started = time.monotonic()
         self.sent: set[float] = set()
 
@@ -398,9 +399,13 @@ class Ananya(Agent):
                 and event.alternatives
             ):
                 text = event.alternatives[0].text
-                if (self.overlap or self.session.agent_state == "speaking") and (
-                    clean(text) in ACK or listening_cue(text)
-                ):
+                cleaned = clean(text)
+                in_echo_window = (
+                    self.overlap
+                    or self.session.agent_state == "speaking"
+                    or (time.monotonic() - self.last_agent_speech_end) < 0.45
+                )
+                if in_echo_window and (cleaned in ACK or listening_cue(text)):
                     continue
             yield event
 
@@ -810,6 +815,8 @@ async def entry(ctx: JobContext):
     @session.on("agent_state_changed")
     def agent_speaking(event):
         send(agentSpeaking=event.new_state == "speaking")
+        if event.old_state == "speaking" and event.new_state != "speaking":
+            assistant.last_agent_speech_end = time.monotonic()
         if (
             event.old_state == "speaking"
             and event.new_state != "speaking"
