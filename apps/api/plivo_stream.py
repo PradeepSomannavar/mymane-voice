@@ -141,6 +141,7 @@ async def plivo_audio_stream(
     outbound_tasks: set[asyncio.Task[None]] = set()
     ws_closed = asyncio.Event()
     stream_id_box: list[str] = [""]
+    agent_speaking_box: list[bool] = [False]
     out_buf = bytearray()
 
     async def _send_clear_audio() -> None:
@@ -220,7 +221,10 @@ async def plivo_audio_stream(
             payload = json.loads(packet.data.decode("utf-8"))
         except Exception:  # noqa: BLE001
             return
-        if payload.get("clearAudio"):
+        if "agentSpeaking" in payload:
+            agent_speaking_box[0] = bool(payload["agentSpeaking"])
+        if payload.get("clearAudio") or (payload.get("callerSpeaking") and agent_speaking_box[0]):
+            agent_speaking_box[0] = False
             asyncio.create_task(_send_clear_audio())
 
     @room.on("participant_disconnected")
@@ -231,7 +235,7 @@ async def plivo_audio_stream(
             asyncio.create_task(websocket.close(code=1000, reason="Call ended by agent"))
 
     pcm_buf = bytearray()
-    inbound_gain = float(os.getenv("MYMANE_PLIVO_INBOUND_GAIN", "2.5"))
+    inbound_gain = float(os.getenv("MYMANE_PLIVO_INBOUND_GAIN", "1.6"))
     try:
         lk_token = _build_livekit_token(room_name, caller)
         await room.connect(livekit_url, lk_token)

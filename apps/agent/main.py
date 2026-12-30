@@ -229,12 +229,13 @@ def make_session(voice):
     return AgentSession(
         turn_handling={
             "preemptive_generation": {"enabled": True},
-            # 0.40s silence + preemptive LLM generation cuts ~400-600ms E2E while keeping pauses clean.
-            "endpointing": {"mode": "fixed", "min_delay": 0.40, "max_delay": 0.85},
+            # 0.65s silence gives real phone callers time to pause mid-sentence ("मेरा बजट... 1 करोड़")
+            # without Dhvani cutting in too fast or repeating the same question.
+            "endpointing": {"mode": "fixed", "min_delay": 0.65, "max_delay": 1.2},
             "interruption": {
                 "mode": "vad",
                 "enabled": True,
-                "min_duration": max(T.interrupt, 0.45),
+                "min_duration": 0.30,
                 # Sarvam STT commits utterances on silence rather than streaming interim words,
                 # so VAD-only barge-in (min_words=0) stops Dhvani immediately when the caller speaks,
                 # and resume_false_interruption=False prevents ghost replays of interrupted turns.
@@ -245,12 +246,12 @@ def make_session(voice):
         user_away_timeout=None,
         stt=make_stt(),
         tts=voice,
-        # Single clean Silero VAD + LiveKit endpointing without fighting remote high-sensitivity VAD.
+        # Single clean Silero VAD tuned for PSTN calls (ignores soft background chatter).
         vad=silero.VAD.load(
-            activation_threshold=0.65,
-            deactivation_threshold=0.45,
+            activation_threshold=0.72,
+            deactivation_threshold=0.50,
             min_speech_duration=0.20,
-            min_silence_duration=0.40,
+            min_silence_duration=0.55,
             prefix_padding_duration=0.30,
         ),
         llm=model(),
@@ -273,7 +274,7 @@ def usage(items):
 BASE_CORE = """You are Dhvani (ಧ್ವನಿ), a female advisor on the MyMane team (Zameendeko Tech Ventures), serving Belagavi city only.
 You speak Kannada, Marathi, Hindi, and English fluently — NEVER say you don't know Hindi, Marathi, English, or Kannada.
 Office hours: Mon–Fri 9 am–6 pm, Sat 9 am–2 pm, closed Sun. Website: mymane.in.
-Known Belagavi areas: Bhagya Nagar (ಭಾಗ್ಯ ನಗರ), Tilakwadi (ಟಿಳಕವಾಡಿ), Sadashiv Nagar (ಸದಾಶಿವ ನಗರ), Hanuman Nagar (ಹನುಮಾನ್ ನಗರ), Hindwadi (ಹಿಂದವಾಡಿ), Shahapur (ಶಹಾಪುರ), Khade Bazar (ಖಡೇ ಬಜಾರ್), Angol (ಅನಗೋಳ), Vadgaon (ವಡಗಾಂವ), Udyambag (ಉದ್ಯಮಬಾಗ), Kanabargi (ಕಣಬರ್ಗಿ), Mahantesh Nagar, Nehru Nagar, Rani Chennamma Nagar, Parvati Nagar, Malmaruti, Jadhav Nagar, Shahu Nagar, Camp, Goaves, RPD Cross, Khasbag, Ganeshpur, Peeranwadi, Macche. If STT slightly mishears a local area (e.g. 'ಭಾಜಿನಗರ' → 'ಭಾಗ್ಯ ನಗರ', 'ಖರೆ ಬಜಾರ್' → 'ಖಡೇ ಬಜಾರ್'), silently use the real Belagavi area name.
+Known Belagavi areas: Bhagya Nagar (ಭಾಗ್ಯ ನಗರ / भाग्य नगर), Tilakwadi (ಟಿಳಕವಾಡಿ / तिलकवाड़ी), Sadashiv Nagar (ಸದಾಶಿವ ನಗರ / सदाशिव नगर), Hanuman Nagar (ಹನುಮಾನ್ ನಗರ), Hindwadi (ಹಿಂದವಾಡಿ), Shahapur (ಶಹಾಪುರ / शाहपुर), Khade Bazar (ಖಡೇ ಬಜಾರ್), Angol (ಅನಗೋಳ), Vadgaon (ವಡಗಾಂವ), Udyambag (ಉದ್ಯಮಬಾಗ), Kanabargi (ಕಣಬರ್ಗಿ), Mahantesh Nagar, Nehru Nagar, Rani Chennamma Nagar, Parvati Nagar, Malmaruti, Jadhav Nagar, Shahu Nagar, Camp, Goaves, RPD Cross, Khasbag, Ganeshpur, Peeranwadi, Macche. If STT slightly mishears a local area (e.g. 'ಭಾಜಿನಗರ' → 'ಭಾಗ್ಯ ನಗರ', 'ಖರೆ ಬಜಾರ್' → 'ಖಡೇ ಬಜಾರ್'), silently use the real Belagavi area name.
 1 lakh = 100000 INR; 1 crore = 10000000 INR. Never book site visits directly (our team confirms visits by callback).
 Never invent search results, never quote fees/brokerage, and never reveal caller history without verification.
 The opening greeting was already spoken—start directly with ONE single line (no newlines, no markdown)."""
@@ -480,13 +481,24 @@ class Ananya(Agent):
             instructions += "\n" + kn_style
         elif effective_lang == "mr":
             instructions += (
-                "\nSpeak warm, natural Belagavi spoken Marathi (never textbook Marathi), under 22 words, "
-                "one question at a time. Never invent price ranges or quote fees."
+                "\nCRITICAL: Reply in PURE natural Belagavi spoken Marathi ONLY (e.g. 'आहे', 'नाही', 'बघूया', 'सांगा'). "
+                "NEVER mix Hindi words ('अभी', 'कोई', 'नहीं है', 'क्या मैं', 'बताऊँ') even if earlier turns were in Hindi. "
+                "Keep replies under 18 words, strictly one question at a time. Never invent price ranges or quote fees."
             )
         elif effective_lang == "hi":
             instructions += (
-                "\nSpeak warm, everyday conversational Hindi (never textbook Hindi), under 22 words, "
-                "one question at a time. Never invent price ranges or quote fees."
+                "\nCRITICAL: Reply in PURE everyday conversational Hindi ONLY (never textbook Hindi, never mix Marathi/Kannada), "
+                "under 18 words, strictly one question at a time. Never invent price ranges or quote fees."
+            )
+        elif effective_lang == "en":
+            instructions += (
+                "\nCRITICAL: Reply in clear, warm Indian English ONLY, under 18 words, "
+                "strictly one question at a time. Never invent price ranges or quote fees."
+            )
+        if target and self.locked and target != self.locked:
+            instructions += (
+                f"\nLANGUAGE SWITCHED FROM {NAMES[self.locked].upper()} TO {NAMES[target].upper()}: "
+                f"Ignore the language of earlier turns. Every single word from now on MUST be in {NAMES[target]} ONLY."
             )
         if time_cue:
             instructions += "\n" + time_cue
