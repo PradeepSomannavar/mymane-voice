@@ -180,7 +180,7 @@ def make_stt():
             include_language_detection=False,
         )
     return sarvam.STT(
-        language=f"{PROFILE.fallback_language}-IN",
+        language="unknown",
         keyterms=SARVAM_KEYTERMS,
         flush_signal=True,
     )
