@@ -236,7 +236,7 @@ def make_session(voice):
             "interruption": {
                 "mode": "vad",
                 "enabled": True,
-                "min_duration": 0.30,
+                "min_duration": 0.45,
                 # Sarvam STT commits utterances on silence rather than streaming interim words,
                 # so VAD-only barge-in (min_words=0) stops Dhvani immediately when the caller speaks,
                 # and resume_false_interruption=False prevents ghost replays of interrupted turns.

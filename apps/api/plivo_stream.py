@@ -236,7 +236,7 @@ async def plivo_audio_stream(
             asyncio.create_task(websocket.close(code=1000, reason="Call ended by agent"))
 
     pcm_buf = bytearray()
-    inbound_gain = float(os.getenv("MYMANE_PLIVO_INBOUND_GAIN", "1.6"))
+    inbound_gain = float(os.getenv("MYMANE_PLIVO_INBOUND_GAIN", "1.2"))
     try:
         lk_token = _build_livekit_token(room_name, caller)
         await room.connect(livekit_url, lk_token)
