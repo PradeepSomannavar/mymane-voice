@@ -81,6 +81,15 @@ def _normalize_extracted(data: dict[str, Any]) -> dict[str, Any]:
     out["call_type"] = ct if ct in _VALID_CALL_TYPES else "Enquiry"
 
     intent = str(data.get("intent") or "").strip().lower()
+    wants_lower = out["wants_to"].lower()
+    if wants_lower == "sell" and intent in ("lease_offer", ""):
+        intent = "sell"
+    elif wants_lower in ("rent out", "lease out") and intent in ("sell", ""):
+        intent = "lease_offer"
+    elif wants_lower == "buy" and intent == "":
+        intent = "buy"
+    elif wants_lower == "rent" and intent == "":
+        intent = "rent"
     out["intent"] = intent if intent in _VALID_INTENTS else ""
 
     for int_key in ("budget_inr", "bedrooms"):
