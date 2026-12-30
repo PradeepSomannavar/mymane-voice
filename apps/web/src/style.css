@@ -1500,12 +1500,12 @@ dialog::backdrop {
 }
 
 .hero-kpi strong {
-  font-size: 30px;
+  font-size: 28px;
   font-weight: 600;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.025em;
   line-height: 1.05;
   font-variant-numeric: tabular-nums;
-  color: var(--warn);
+  color: var(--ink);
 }
 
 .hero-kpi span {
@@ -1514,7 +1514,7 @@ dialog::backdrop {
 }
 
 .hero-kpi-highlight {
-  border-color: color-mix(in srgb, var(--warn) 48%, var(--edge));
+  border-color: var(--edge);
 }
 
 .hero-kpi-btn {
@@ -1522,7 +1522,7 @@ dialog::backdrop {
 }
 
 .hero-kpi-btn:hover {
-  border-color: var(--warn);
+  border-color: var(--muted);
   transform: translateY(-1px);
 }
 
@@ -1554,9 +1554,9 @@ dialog::backdrop {
 .eyebrow {
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--warn);
+  color: var(--muted);
 }
 
 .metric-empty {
@@ -1596,7 +1596,7 @@ dialog::backdrop {
 .metric-bar-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #d97706, #f59e0b);
+  background: var(--primary-bg);
 }
 
 .metric-bar-count {
