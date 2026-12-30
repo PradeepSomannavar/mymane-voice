@@ -74,6 +74,9 @@ def _normalize_extracted(data: dict[str, Any]) -> dict[str, Any]:
         val = data.get(key)
         out[key] = str(val).strip()[:500] if val is not None else ""
 
+    if len(out["caller_name"]) <= 1:
+        out["caller_name"] = ""
+
     ct = str(data.get("call_type") or "").strip()
     out["call_type"] = ct if ct in _VALID_CALL_TYPES else "Enquiry"
 
