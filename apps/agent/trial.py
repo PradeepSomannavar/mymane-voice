@@ -384,7 +384,7 @@ class TrialActions:
         caller_name: str = "",
         end_call: bool = True,
     ) -> str:
-        """Record a buyer, renter, lease-seeker, or PG caller's qualification details including timeline and WhatsApp consent."""
+        """Record a buyer, renter, lease-seeker, or PG caller's qualification details including timeline (do NOT ask for WhatsApp)."""
         mapped_intent: IntentKind = "lease_seek" if intent == "lease" else intent
         self._switch_intent(mapped_intent)
         kind = normalize_property_type(property_type) or property_type.strip()

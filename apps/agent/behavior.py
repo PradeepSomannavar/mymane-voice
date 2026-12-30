@@ -114,12 +114,12 @@ def pacing_cue(elapsed_seconds: float) -> str:
     if elapsed_seconds >= 165.0:
         return (
             "Approaching 3-minute call limit. Do not ask new questions. "
-            "Confirm our team will follow up by phone or WhatsApp and close warmly now."
+            "Confirm our team will call back shortly and close naturally."
         )
     if elapsed_seconds >= 130.0:
         return (
             "Call is over 2 minutes. Ask at most one final closing question "
-            "(timeline, WhatsApp consent, or caller name) and prepare to close warmly."
+            "(timeline or caller name) and prepare to close naturally."
         )
     return ""
 

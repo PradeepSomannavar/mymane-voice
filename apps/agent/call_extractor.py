@@ -32,7 +32,8 @@ Return ONLY a valid JSON object (no markdown, no explanation) with these exact k
   "summary": "1-2 concise English sentences summarizing the call and caller context"
 }
 Rules:
-- This transcript comes from noisy Indian mobile phone ASR across Kannada, Marathi, Hindi, and English. Use phonetic reasoning and Belagavi real-estate domain knowledge to recover the caller's intended meaning for ANY misheard locality, property type, unit (BHK, gunta, acre, sq ft), or budget amount.
+- Known Belagavi localities: Bhagya Nagar, Tilakwadi, Sadashiv Nagar, Hanuman Nagar, Hindwadi, Shahapur, Khade Bazar, Angol, Vadgaon, Udyambag, Kanabargi, Mahantesh Nagar, Nehru Nagar, Rani Chennamma Nagar, Parvati Nagar, Malmaruti, Jadhav Nagar, Shahu Nagar, Camp, Goaves, RPD Cross, Khasbag, Ganeshpur, Peeranwadi, Macche, Airport Road, Nanawadi.
+- This transcript comes from noisy Indian mobile phone ASR across Kannada, Marathi, Hindi, and English. Use phonetic reasoning and Belagavi real-estate domain knowledge to recover the caller's intended meaning for ANY misheard locality (normalize to the real Belagavi spelling above), property type, unit (BHK, gunta, acre, sq ft), or budget amount.
 - NEVER copy nonsensical or garbled ASR artifacts verbatim into details, request, or summary — either normalize them to the clear intended real-estate term or omit unintelligible noise.
 - Never invent facts not supported by the conversation; leave truly unknown fields as empty string or null."""
 

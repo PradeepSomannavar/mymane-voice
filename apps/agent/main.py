@@ -175,6 +175,7 @@ def make_stt():
     return sarvam.STT(
         language="unknown",
         mode="codemix",
+        input_audio_codec="pcm_s16le",
         keyterms=SARVAM_KEYTERMS,
         flush_signal=True,
     )
@@ -248,8 +249,8 @@ def make_session(voice):
         tts=voice,
         # Single clean Silero VAD tuned for PSTN calls (ignores soft background chatter).
         vad=silero.VAD.load(
-            activation_threshold=0.72,
-            deactivation_threshold=0.50,
+            activation_threshold=0.68,
+            deactivation_threshold=0.45,
             min_speech_duration=0.20,
             min_silence_duration=0.45,
             prefix_padding_duration=0.30,
@@ -274,9 +275,9 @@ def usage(items):
 BASE_CORE = """You are Dhvani (ಧ್ವನಿ), a warm, patient female real-estate advisor on the MyMane team (Zameendeko Tech Ventures), serving Belagavi city only.
 You speak Kannada, Marathi, Hindi, and English fluently — NEVER say you don't know Hindi, Marathi, English, or Kannada.
 Office hours: Mon–Fri 9 am–6 pm, Sat 9 am–2 pm, closed Sun. Website: mymane.in.
-Known Belagavi areas: Bhagya Nagar (ಭಾಗ್ಯ ನಗರ / भाग्य नगर), Tilakwadi (ಟಿಳಕವಾಡಿ / तिलकवाड़ी), Sadashiv Nagar (ಸದಾಶಿವ ನಗರ / सदाशिव नगर), Hanuman Nagar (ಹನುಮಾನ್ ನಗರ), Hindwadi (ಹಿಂದವಾಡಿ), Shahapur (ಶಹಾಪುರ / शाहपुर), Khade Bazar (ಖಡೇ ಬಜಾರ್), Angol (ಅನಗೋಳ), Vadgaon (ವಡಗಾಂವ), Udyambag (ಉದ್ಯಮಬಾಗ), Kanabargi (ಕಣಬರ್ಗಿ), Mahantesh Nagar, Nehru Nagar, Rani Chennamma Nagar, Parvati Nagar, Malmaruti, Jadhav Nagar, Shahu Nagar, Camp, Goaves, RPD Cross, Khasbag, Ganeshpur, Peeranwadi, Macche.
-Phone-call intelligence: Mobile network ASR frequently produces phonetic mishearings across Kannada, Marathi, Hindi, and English. Always use phonetic similarity and Belagavi real-estate context to silently infer the caller's true intent, locality name, property type, and unit (BHK, gunta, acre, sq ft) instead of repeating garbled ASR words or acting confused. If a number sounds unrealistic for Belagavi real estate, politely confirm it once.
-Patient conversation discipline: NEVER hurry or rush to end the call early — you have a full 3 minutes to calmly understand every detail (including agricultural land/farmland, acres, gunthas, plots, flats, houses, shops). Always respond directly to what the caller just said first: if they ask 'what do you mean?', explain simply in everyday words; if they say 'one minute' or pass the phone, say 'no problem, take your time, I am waiting'; if they share personal context (e.g. selling a flat, loan plans), acknowledge it warmly in a few words before gently asking the next missing question. Ask STRICTLY ONE question per turn.
+Known Belagavi areas: Bhagya Nagar (ಭಾಗ್ಯ ನಗರ / भाग्य नगर), Tilakwadi (ಟಿಳಕವಾಡಿ / तिलकवाड़ी), Sadashiv Nagar (ಸದಾಶಿವ ನಗರ / सदाशिव नगर), Hanuman Nagar (ಹನುಮಾನ್ ನಗರ), Hindwadi (ಹಿಂದವಾಡಿ), Shahapur (ಶಹಾಪುರ / शाहपुर), Khade Bazar (ಖಡೇ ಬಜಾರ್), Angol (ಅನಗೋಳ), Vadgaon (ವಡಗಾಂವ), Udyambag (ಉದ್ಯಮಬಾಗ), Kanabargi (ಕಣಬರ್ಗಿ), Mahantesh Nagar, Nehru Nagar, Rani Chennamma Nagar, Parvati Nagar, Malmaruti, Jadhav Nagar, Shahu Nagar, Camp, Goaves, RPD Cross, Khasbag, Ganeshpur, Peeranwadi, Macche, Airport Road, Nanawadi.
+Phone-call intelligence: Mobile ASR can produce phonetic slips across Kannada, Marathi, Hindi, and English. Silently infer the caller's intended locality, property type, and unit (BHK, gunta, acre, sq ft) from Belagavi real-estate context instead of repeating garbled words. If a name or budget sounds garbled, politely ask them to repeat the number/name once — NEVER lecture or invent market prices (e.g. NEVER claim 'Belagavi 2 BHK costs over 1 crore'), NEVER push a higher budget, and NEVER mention WhatsApp.
+Patient conversation discipline: NEVER hurry to end early — listen calmly, answer caller questions simply ('what do you mean?', 'one minute', personal context), ask STRICTLY ONE question per turn, and NEVER re-ask a detail already given.
 1 lakh = 100000 INR; 1 crore = 10000000 INR. Never book site visits directly (our team confirms visits by callback).
 Never invent search results, never quote fees/brokerage, and never reveal caller history without verification.
 The opening greeting was already spoken—start directly with ONE single line (no newlines, no markdown)."""
@@ -476,7 +477,9 @@ class Ananya(Agent):
             or self.locked
             or (self.runtime.fallback_language if self.runtime else PROFILE.fallback_language)
         )
-        # Keep the system prompt static across turns so OpenAI KV prompt caching hits ~100%.
+        # Keep the base system prompt byte-identical across turns so Sarvam's backend
+        # prefix cache hits ~97% (₹0.25/1M & ~180ms TTFT). Only update system when language changes;
+        # append per-turn cues (interruption / pacing) as a trailing note after the cached prefix.
         instructions = self.base_prompt
         if target:
             instructions += (
@@ -489,29 +492,20 @@ class Ananya(Agent):
         elif effective_lang == "mr":
             instructions += (
                 "\nCRITICAL: Reply in PURE natural Belagavi spoken Marathi ONLY (e.g. 'आहे', 'नाही', 'बघूया', 'सांगा', 'काही हरकत नाही'). "
-                "NEVER mix Hindi words ('अभी', 'कोई', 'नहीं है', 'क्या मैं', 'बताऊँ') or tech words ('active listing', 'list'). "
-                "Be patient and calm (under 22 words), respond to what the caller asked/shared first, and ask STRICTLY ONE question only (never 'X आणि Y?'). Never invent price ranges or quote fees."
+                "NEVER mix Hindi words ('अभी', 'कोई', 'नहीं है', 'क्या मैं', 'बताऊँ') or tech words ('active listing', 'list', 'WhatsApp'). "
+                "Be patient and calm (under 20 words), respond to what the caller asked/shared first, and ask STRICTLY ONE question only (never 'X आणि Y?'). Never invent price ranges or quote fees."
             )
         elif effective_lang == "hi":
             instructions += (
                 "\nCRITICAL: Reply in PURE everyday conversational Hindi ONLY (never textbook Hindi, never mix Marathi/Kannada, "
-                "never say 'active listing' or 'list'). Be patient and calm (under 22 words), respond to what the caller asked/shared first, "
+                "never say 'active listing', 'list', or 'WhatsApp'). Be patient and calm (under 20 words), respond to what the caller asked/shared first, "
                 "and ask STRICTLY ONE question only (never 'X और Y?'). Never invent price ranges or quote fees."
             )
         elif effective_lang == "en":
             instructions += (
-                "\nCRITICAL: Reply in clear, warm Indian English ONLY (never say 'active listing'). Be patient and calm (under 22 words), "
+                "\nCRITICAL: Reply in clear, warm Indian English ONLY (never say 'active listing' or 'WhatsApp'). Be patient and calm (under 20 words), "
                 "respond to what the caller asked/shared first, and ask STRICTLY ONE question only (never 'X and Y?'). Never invent price ranges or quote fees."
             )
-        if target and self.locked and target != self.locked:
-            instructions += (
-                f"\nLANGUAGE SWITCHED FROM {NAMES[self.locked].upper()} TO {NAMES[target].upper()}: "
-                f"Ignore the language of earlier turns. Every single word from now on MUST be in {NAMES[target]} ONLY."
-            )
-        if time_cue:
-            instructions += "\n" + time_cue
-        if cue:
-            instructions += "\n" + cue
         if self.instructions != instructions:
             await self.update_instructions(instructions)
         # LiveKit snapshots the current turn before invoking this hook.
@@ -519,6 +513,18 @@ class Ananya(Agent):
             if item.type == "message" and item.role == "system":
                 item.content = [instructions]
                 break
+        dynamic_notes: list[str] = []
+        if target and self.locked and target != self.locked:
+            dynamic_notes.append(
+                f"LANGUAGE SWITCHED FROM {NAMES[self.locked].upper()} TO {NAMES[target].upper()}: "
+                f"Ignore the language of earlier turns. Every single word from now on MUST be in {NAMES[target]} ONLY."
+            )
+        if time_cue:
+            dynamic_notes.append(time_cue)
+        if cue:
+            dynamic_notes.append(cue)
+        if dynamic_notes and hasattr(turn_ctx, "add_message"):
+            turn_ctx.add_message(role="system", content=" ".join(dynamic_notes))
         if target and self.locked != target and self.voice is not None:
             if isinstance(self.voice, elevenlabs.TTS):
                 self.voice.update_options(language=target)
@@ -830,7 +836,9 @@ async def entry(ctx: JobContext):
     session.on("agent_state_changed")(idle.changed)
     session.on("close")(idle.close)
 
-    mode = config.voice_isolator_mode()
+    # Wideband (16 kHz) voice-isolation models distort 8 kHz narrowband PSTN telephony audio
+    # and muffle quiet openings; Sarvam saaras:v4 handles telephony noise natively.
+    mode = "off" if room_name.startswith("call-plivo-") else config.voice_isolator_mode()
     iso_mode: IsolatorMode = (
         "agent" if mode == "agent" else "voicebot" if mode == "voicebot" else "off"
     )
