@@ -3,7 +3,7 @@ name: mymane-dashboard-design
 description: Design or review MyMane Voice screens, including the browser trial, dashboard tables, call controls and live monitoring in light and dark themes.
 ---
 
-Apply these defaults to the current [milestone](../../../docs/plan.md). M1 needs only the browser trial controls.
+Apply these defaults to all MyMane Voice dashboard screens and call controls.
 
 ## Theme preferences
 
