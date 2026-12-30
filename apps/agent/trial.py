@@ -133,17 +133,18 @@ class TrialActions:
         if not matches:
             self.report("Rental search · No active match")
             return (
-                "No active match right now. State that briefly without guessing prices or pushing "
-                "a higher budget, then ask the next missing Flow 1 question (how soon they need it, "
-                "whether we can send matches on WhatsApp to this number, or their name) and call qualify_seeker."
+                "No active match right now. Tell the caller warmly in everyday words "
+                "(NEVER say 'active listing' or 'list') that nothing is ready in that budget right now, "
+                "without guessing prices or pushing a higher budget, then ask ONLY ONE next missing question "
+                "(never combine two questions in one turn)."
             )
         self._record_matches(matches)
         refs = ", ".join(row.reference for row in matches)
         self.report(f"Rental search · {refs} matched")
         return (
             " ".join(_format_listing(row) for row in matches)
-            + " Share this match briefly, then ask any remaining Flow 1 closing question "
-            "(how soon they need it, WhatsApp consent to send matches, or their name) one at a time."
+            + " Share this match briefly in everyday words, then ask ONLY ONE next missing question "
+            "(never combine two questions in one turn)."
         )
 
     @function_tool
@@ -169,15 +170,18 @@ class TrialActions:
         if not matches:
             self.report("Purchase search · No active match")
             return (
-                "No active sale listing matched right now. State that briefly without guessing prices, "
-                "then ask the next missing Flow 1 question (how soon, WhatsApp consent, or name) and call qualify_seeker."
+                "No active match right now. Tell the caller warmly in everyday words "
+                "(NEVER say 'active listing' or 'list') that nothing is ready in that budget right now, "
+                "without guessing prices, then ask ONLY ONE next missing question "
+                "(never combine two questions in one turn)."
             )
         self._record_matches(matches)
         refs = ", ".join(row.reference for row in matches)
         self.report(f"Purchase search · {refs} matched")
         return (
             " ".join(_format_listing(row) for row in matches)
-            + " Share this match briefly, then ask any remaining Flow 1 closing question (how soon, WhatsApp consent, or name)."
+            + " Share this match briefly in everyday words, then ask ONLY ONE next missing question "
+            "(never combine two questions in one turn)."
         )
 
     @function_tool
@@ -201,15 +205,18 @@ class TrialActions:
         if not matches:
             self.report("Lease search · No active match")
             return (
-                "No active lease listing matched right now. State that briefly without guessing prices, "
-                "then ask the next missing Flow 1 question (how soon, WhatsApp consent, or name) and call qualify_seeker."
+                "No active match right now. Tell the caller warmly in everyday words "
+                "(NEVER say 'active listing' or 'list') that nothing is ready in that budget right now, "
+                "without guessing prices, then ask ONLY ONE next missing question "
+                "(never combine two questions in one turn)."
             )
         self._record_matches(matches)
         refs = ", ".join(row.reference for row in matches)
         self.report(f"Lease search · {refs} matched")
         return (
             " ".join(_format_listing(row) for row in matches)
-            + " Share this match briefly, then ask any remaining Flow 1 closing question (how soon, WhatsApp consent, or name)."
+            + " Share this match briefly in everyday words, then ask ONLY ONE next missing question "
+            "(never combine two questions in one turn)."
         )
 
     @function_tool
