@@ -16,12 +16,16 @@ PREFIX = (
 VERB = r"(?:speak|talk|reply|answer|respond|continue|switch|change|communicate)"
 COMMAND = (
     r"(?:" + VERB + r" (?:to |in |only in )?LANG|"
-    r"(?:please|i prefer|please use|use|i want|i would like) LANG|"
+    r"(?:please|i prefer|please use|use|i want|i would like|want to talk in|want to speak in) LANG|"
     r"(?:in )?LANG (?:please|only)|"
-    r"LANG ?(?:ದಲ್ಲಿ|ಯಲ್ಲಿ|ನಲ್ಲಿ|ನಲ್ಲೇ|ದಲ್ಲೇ|alli|dalli|nalli|में|मे|मध्ये|ात|त|तून|mein|me|madhe)? ?"
-    r"(?:ಮಾತಾಡಿ|ಮಾತನಾಡಿ|ಹೇಳಿ|ಮಾತನಾಡುತ್ತೀರಾ|ಮಾತಾಡ್ತೀರಾ|matadi|mathadi|heli|"
-    r"बोलो|बोलिए|बोलिये|बात कीजिये|बात करें|बात करो|बात कीजिए|बात करिए|बोल सकते हैं|"
-    r"बात कर सकते हैं|बोला|सांगा|बोलाल का|बोलू शकता का|bolo|boliye|bola|sanga))"
+    r"LANG ?(?:ದಲ್ಲಿ|ಯಲ್ಲಿ|ನಲ್ಲಿ|ನಲ್ಲೇ|ದಲ್ಲೇ|ಒಳಗೆ|ಒಳಗ್|ಒಳಗ|ನಾಗ|ನಾಗೆ|alli|dalli|nalli|olage|olag|"
+    r"में|मे|मध्ये|ात|त|तून|mein|me|madhe)? ?"
+    r"(?:ಮಾತಾಡಿ|ಮಾತನಾಡಿ|ಹೇಳಿ|ಮಾತನಾಡುತ್ತೀರಾ|ಮಾತಾಡ್ತೀರಾ|ಮಾತಾಡ್ತೀರಿ|ಮಾತಾಡಬಹುದಾ|ಬರುತ್ತಾ|ಬರುತ್ತೆ|matadi|mathadi|heli|"
+    r"बोलो|बोलिए|बोलिये|बात कीजिये|बात करें|बात करो|बात कीजिए|बात करिए|बोल सकते हैं|बात कर सकते हैं|"
+    r"बोला|सांगा|बोलाल का|बोलू शकता का|येतं का|येते का|bolo|boliye|bola|sanga))"
+)
+NEGATION_OR_THIRD_PARTY = re.compile(
+    r"\b(?:don't|dont|do not|never|owner|broker|landlord|tenant|friend|son|daughter)\b|ಬೇಡ|मत|नको"
 )
 
 
@@ -77,8 +81,10 @@ def resolve_language(
 
 def requested(text: str) -> str | None:
     text = re.sub(r"[.,!?।…\s]+", " ", text.casefold()).strip()
+    if not text or NEGATION_OR_THIRD_PARTY.search(text):
+        return None
     for code, aliases in ALIASES.items():
         pattern = COMMAND.replace("LANG", f"(?:{aliases})")
-        if re.fullmatch(PREFIX + pattern + r"(?: please| now| from now on)?", text):
+        if re.search(r"(?:^| )" + pattern + r"(?: please| now| from now on)?(?:$| )", text):
             return code
     return None
