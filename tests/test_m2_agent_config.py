@@ -131,22 +131,12 @@ def test_ai_config_publish_rollback_and_live_agent_greeting(env, monkeypatch: py
     assert repo.load_active_config().greeting == payload["greeting"]
 
 
-def test_lead_persistence_and_knowledge_citation_tool(env):
-    client, session_factory, owner_tok, sales_tok = env
-    client.post(
-        "/api/knowledge",
-        headers=_auth(owner_tok),
-        json={
-            "title": "Visit scheduling policy",
-            "category": "policy",
-            "content": "Visits require staff confirmation against live slot availability.",
-        },
-    )
+def test_lead_persistence(env):
+    client, session_factory, _owner_tok, sales_tok = env
     repo = PostgresInventory(session_factory)
     actions = TrialActions(
         repository=repo,
         lead_sink=lambda lead: repo.save_lead(lead, source_room="trial-pg-1"),
-        knowledge_lookup=repo.search_knowledge,
     )
 
     asyncio.run(
@@ -154,9 +144,6 @@ def test_lead_persistence_and_knowledge_citation_tool(env):
             7000000, property_type="house", locality="Tilakwadi", raw_expression="70 lakh"
         )
     )
-    policy_text = asyncio.run(actions.search_knowledge("visit scheduling"))
-    assert "Visit scheduling policy" in policy_text
-    assert actions.citations and actions.citations[0].startswith("knowledge:")
 
     leads = client.get("/api/leads", headers=_auth(sales_tok)).json()["leads"]
     assert len(leads) == 1

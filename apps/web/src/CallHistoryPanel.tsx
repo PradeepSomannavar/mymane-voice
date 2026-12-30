@@ -10,7 +10,8 @@ import {
   Volume2,
 } from "lucide-react";
 import type { AuthSession } from "./auth";
-import type { Line } from "./trial";
+
+type Line = { role: string; text: string; time: number };
 
 type RecordingView = {
   id: string;
