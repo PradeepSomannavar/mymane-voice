@@ -1,17 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  ArrowUpRight,
-  Clock3,
-  Globe,
-  IndianRupee,
-  MapPin,
-  PhoneCall,
-  PhoneIncoming,
-  RefreshCw,
-  Settings2,
-  TrendingUp,
-  Users,
-} from "lucide-react";
+import { ArrowUpRight, Globe, MapPin, RefreshCw } from "lucide-react";
 import type { AuthSession } from "./auth";
 
 export type SystemStatus = {
@@ -48,6 +36,7 @@ type CallRow = {
   primaryLanguage: string;
   startedAt: string;
   durationSeconds: number;
+  turnCount?: number;
   estimatedCostInr: number;
   transferOutcome: string;
   callerPhone?: string | null;
@@ -63,24 +52,14 @@ type Props = {
   onOpenSignIn: () => void;
 };
 
-type RangeKey = "7d" | "30d" | "90d" | "all";
+type RangeKey = "today" | "7d" | "30d" | "90d" | "all";
 
-const LANG_META: Record<
-  string,
-  { label: string; short: string; color: string }
-> = {
-  kn: { label: "Kannada", short: "KN", color: "#2563eb" },
-  mr: { label: "Marathi", short: "MR", color: "#d97706" },
-  hi: { label: "Hindi", short: "HI", color: "#059669" },
-  en: { label: "English", short: "EN", color: "#7c3aed" },
+const LANG_META: Record<string, { label: string; color: string }> = {
+  kn: { label: "Kannada", color: "#2563eb" },
+  mr: { label: "Marathi", color: "#d97706" },
+  hi: { label: "Hindi", color: "#059669" },
+  en: { label: "English", color: "#7c3aed" },
 };
-
-function fmtInrShort(val: number | null | undefined): string {
-  if (!val) return "—";
-  if (val >= 10_000_000) return `₹${(val / 10_000_000).toFixed(2)} Cr`;
-  if (val >= 100_000) return `₹${(val / 100_000).toFixed(1)} L`;
-  return `₹${val.toLocaleString("en-IN")}`;
-}
 
 function fmtDuration(sec: number): string {
   if (!sec || sec < 1) return "0s";
@@ -89,37 +68,128 @@ function fmtDuration(sec: number): string {
   return m > 0 ? `${m}m ${s}s` : `${s}s`;
 }
 
-function fmtWhen(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString("en-IN", {
-      day: "numeric",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    });
-  } catch {
-    return iso;
+function classifyUrgency(raw: string | undefined): string {
+  const s = (raw || "").trim().toLowerCase();
+  if (!s) return "Not stated";
+  if (
+    s.includes("immediate") ||
+    s.includes("urgent") ||
+    s.includes("asap") ||
+    s.includes("now") ||
+    s.includes("today") ||
+    s.includes("tomorrow") ||
+    s.includes("day") ||
+    s.includes("week")
+  ) {
+    return "Immediately";
   }
+  if (
+    s.includes("1 month") ||
+    s.includes("one month") ||
+    s.includes("within a month")
+  ) {
+    return "Within a month";
+  }
+  if (
+    s.includes("2") ||
+    s.includes("3") ||
+    s.includes("4") ||
+    s.includes("few month") ||
+    s.includes("couple of month")
+  ) {
+    return "1–3 months";
+  }
+  return "Later";
+}
+
+function classifyPropertyType(raw: string | undefined): string {
+  const s = (raw || "").trim().toLowerCase();
+  if (!s) return "Not stated";
+  if (s.includes("flat") || s.includes("apartment")) return "Flat";
+  if (
+    s.includes("independent") ||
+    s.includes("house") ||
+    s.includes("villa") ||
+    s.includes("home")
+  )
+    return "Independent house";
+  if (s.includes("agricult") || s.includes("farm")) return "Agricultural land";
+  if (s.includes("plot") || s.includes("site") || s.includes("land"))
+    return "Plot";
+  if (
+    s.includes("shop") ||
+    s.includes("commercial") ||
+    s.includes("office") ||
+    s.includes("godown")
+  )
+    return "Shop";
+  if (s.includes("pg") || s.includes("hostel")) return "PG";
+  return raw!.trim();
+}
+
+function classifyBuyBudget(inr: number | null | undefined): string {
+  if (!inr || inr <= 0) return "Not stated";
+  if (inr < 3_000_000) return "Under ₹30L";
+  if (inr < 6_000_000) return "₹30L – ₹60L";
+  if (inr < 10_000_000) return "₹60L – ₹1 Cr";
+  return "₹1 Cr+";
+}
+
+function classifyRentBudget(inr: number | null | undefined): string {
+  if (!inr || inr <= 0) return "Not stated";
+  if (inr < 10_000) return "Under ₹10k";
+  if (inr < 20_000) return "₹10k – ₹20k";
+  if (inr < 35_000) return "₹20k – ₹35k";
+  return "₹35k+";
+}
+
+function MetricBars({
+  rows,
+  emptyText = "Nothing recorded yet.",
+}: {
+  rows: [string, number][];
+  emptyText?: string;
+}) {
+  const nonZero = rows.filter(([, count]) => count > 0);
+  if (nonZero.length === 0) {
+    return <p className="metric-empty">{emptyText}</p>;
+  }
+  const max = Math.max(1, ...nonZero.map(([, count]) => count));
+  return (
+    <div className="metric-bars">
+      {nonZero.map(([label, count]) => (
+        <div key={label} className="metric-bar-row">
+          <span className="metric-bar-label">{label}</span>
+          <div className="metric-bar-track">
+            <div
+              className="metric-bar-fill"
+              style={{
+                width: `${Math.max(8, Math.round((count / max) * 100))}%`,
+              }}
+            />
+          </div>
+          <strong className="metric-bar-count">{count}</strong>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function OwnerDashboard({
   session,
-  status,
   onRefreshStatus,
   onOpenCalls,
-  onOpenConfig,
   onOpenSignIn,
 }: Props) {
   const [calls, setCalls] = useState<CallRow[]>([]);
-  const [range, setRange] = useState<RangeKey>("30d");
+  const [range, setRange] = useState<RangeKey>("today");
   const [loading, setLoading] = useState(false);
 
   const loadCalls = useCallback(async () => {
     if (!session) return;
     setLoading(true);
     try {
-      const res = await fetch("/api/calls?limit=200", {
+      const res = await fetch("/api/calls?limit=300", {
         headers: { Authorization: `Bearer ${session.sessionToken}` },
       });
       if (res.ok) {
@@ -137,26 +207,53 @@ export function OwnerDashboard({
 
   const rangedCalls = useMemo(() => {
     if (range === "all") return calls;
+    if (range === "today") {
+      const start = new Date();
+      start.setHours(0, 0, 0, 0);
+      return calls.filter(
+        (c) => new Date(c.startedAt).getTime() >= start.getTime(),
+      );
+    }
     const days = range === "7d" ? 7 : range === "30d" ? 30 : 90;
     const cutoff = Date.now() - days * 86_400_000;
     return calls.filter((c) => new Date(c.startedAt).getTime() >= cutoff);
   }, [calls, range]);
 
   const stats = useMemo(() => {
-    let buyCount = 0;
-    let rentCount = 0;
-    let ownerCount = 0;
-    let socialCount = 0;
-    let otherCount = 0;
+    let conversations = 0;
+    let seekers = 0;
+    let owners = 0;
     let callbacks = 0;
     let totalDuration = 0;
     let totalCost = 0;
 
-    const buyBudgets: number[] = [];
-    const rentBudgets: number[] = [];
+    const buyBuckets: Record<string, number> = {
+      "Under ₹30L": 0,
+      "₹30L – ₹60L": 0,
+      "₹60L – ₹1 Cr": 0,
+      "₹1 Cr+": 0,
+      "Not stated": 0,
+    };
+    const rentBuckets: Record<string, number> = {
+      "Under ₹10k": 0,
+      "₹10k – ₹20k": 0,
+      "₹20k – ₹35k": 0,
+      "₹35k+": 0,
+      "Not stated": 0,
+    };
+    const urgencyBuckets: Record<string, number> = {
+      Immediately: 0,
+      "Within a month": 0,
+      "1–3 months": 0,
+      Later: 0,
+      "Not stated": 0,
+    };
     const propCounts: Record<string, number> = {};
     const areaCounts: Record<string, number> = {};
     const langCounts: Record<string, number> = { kn: 0, mr: 0, hi: 0, en: 0 };
+
+    let buyCalls = 0;
+    let rentCalls = 0;
 
     for (const c of rangedCalls) {
       totalDuration += c.durationSeconds || 0;
@@ -166,6 +263,11 @@ export function OwnerDashboard({
       if (lang in langCounts) langCounts[lang] += 1;
 
       const ex = c.extracted;
+      const hadConversation =
+        Boolean(ex?.wants_to || ex?.property_type || ex?.area || ex?.request) ||
+        (c.turnCount ?? 0) >= 3;
+      if (hadConversation) conversations += 1;
+
       const needsCb =
         ex?.callback_needed === true ||
         (c.transferOutcome && c.transferOutcome !== "none");
@@ -173,44 +275,38 @@ export function OwnerDashboard({
 
       const intent = (ex?.intent || "").toLowerCase();
       const wants = (ex?.wants_to || "").toLowerCase();
-      const detailsText =
-        `${ex?.details || ""} ${ex?.summary || ""}`.toLowerCase();
-      if (
-        detailsText.includes("instagram") ||
-        detailsText.includes("website")
-      ) {
-        socialCount += 1;
-      }
 
-      if (intent === "buy" || wants === "buy") {
-        buyCount += 1;
-        if (ex?.budget_inr) buyBudgets.push(ex.budget_inr);
-      } else if (
+      const isBuy = intent === "buy" || wants === "buy";
+      const isRent =
         intent === "rent" ||
         intent === "lease_seek" ||
         intent === "pg" ||
         wants === "rent" ||
         wants === "lease" ||
-        wants === "pg"
-      ) {
-        rentCount += 1;
-        if (ex?.budget_inr) rentBudgets.push(ex.budget_inr);
-      } else if (
+        wants === "pg";
+      const isOwner =
         intent === "sell" ||
         intent === "lease_offer" ||
         wants === "sell" ||
         wants === "rent out" ||
-        wants === "lease out"
-      ) {
-        ownerCount += 1;
-      } else {
-        otherCount += 1;
+        wants === "lease out";
+
+      if (isBuy || isRent) {
+        seekers += 1;
+        if (isBuy) {
+          buyCalls += 1;
+          buyBuckets[classifyBuyBudget(ex?.budget_inr)] += 1;
+        } else {
+          rentCalls += 1;
+          rentBuckets[classifyRentBudget(ex?.budget_inr)] += 1;
+        }
+        urgencyBuckets[classifyUrgency(ex?.how_soon)] += 1;
+        const pt = classifyPropertyType(ex?.property_type);
+        propCounts[pt] = (propCounts[pt] || 0) + 1;
+      } else if (isOwner) {
+        owners += 1;
       }
 
-      if (ex?.property_type) {
-        const pt = ex.property_type.trim();
-        if (pt) propCounts[pt] = (propCounts[pt] || 0) + 1;
-      }
       if (ex?.area) {
         for (const rawPart of ex.area.split(/[,/]/)) {
           const area = rawPart.trim();
@@ -222,62 +318,45 @@ export function OwnerDashboard({
     }
 
     const total = rangedCalls.length;
-    const seekers = buyCount + rentCount;
-    const topProps = Object.entries(propCounts)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 4);
+    const hungUpEarly = Math.max(0, total - conversations);
+
+    const propRows = Object.entries(propCounts).sort((a, b) => {
+      if (a[0] === "Not stated") return 1;
+      if (b[0] === "Not stated") return -1;
+      return b[1] - a[1];
+    });
+
     const topAreas = Object.entries(areaCounts)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 6);
 
     return {
       total,
+      conversations,
+      hungUpEarly,
       seekers,
-      buyCount,
-      rentCount,
-      ownerCount,
-      socialCount,
-      otherCount,
+      owners,
       callbacks,
+      buyCalls,
+      rentCalls,
       avgDuration: total ? totalDuration / total : 0,
       totalCost,
       avgCost: total ? totalCost / total : 0,
-      buyRange: buyBudgets.length
-        ? `${fmtInrShort(Math.min(...buyBudgets))} – ${fmtInrShort(Math.max(...buyBudgets))}`
-        : "No data yet",
-      rentRange: rentBudgets.length
-        ? `${fmtInrShort(Math.min(...rentBudgets))} – ${fmtInrShort(Math.max(...rentBudgets))}`
-        : "No data yet",
-      topProp: topProps[0]
-        ? `${topProps[0][0]} (${topProps[0][1]})`
-        : "No data yet",
+      buyRows: Object.entries(buyBuckets) as [string, number][],
+      rentRows: Object.entries(rentBuckets) as [string, number][],
+      urgencyRows: Object.entries(urgencyBuckets) as [string, number][],
+      propRows,
       topAreas,
       langCounts,
     };
   }, [rangedCalls]);
-
-  const intentBars = [
-    { label: "Buying property", count: stats.buyCount, color: "#2563eb" },
-    { label: "Renting / Lease / PG", count: stats.rentCount, color: "#059669" },
-    { label: "Owners listing", count: stats.ownerCount, color: "#d97706" },
-    {
-      label: "Instagram / Website",
-      count: stats.socialCount,
-      color: "#db2777",
-    },
-    { label: "Enquiry / Other", count: stats.otherCount, color: "#64748b" },
-  ];
-  const maxIntent = Math.max(1, ...intentBars.map((b) => b.count));
 
   return (
     <div className="canvas-wide page">
       <div className="page-head">
         <div>
           <h1>Dashboard</h1>
-          <p>
-            Real-time Belagavi call analytics, buyer &amp; owner demand, and
-            callback queue.
-          </p>
+          <p>Belagavi caller demand, budgets, urgency, and callback queue.</p>
         </div>
         <div className="page-actions">
           {session && (
@@ -285,6 +364,7 @@ export function OwnerDashboard({
               <div className="seg" role="tablist" aria-label="Time range">
                 {(
                   [
+                    ["today", "Today"],
                     ["7d", "7d"],
                     ["30d", "30d"],
                     ["90d", "90d"],
@@ -320,7 +400,7 @@ export function OwnerDashboard({
             className="btn btn-primary"
             onClick={session ? onOpenCalls : onOpenSignIn}
           >
-            {session ? "Open Calls" : "Sign in"}
+            {session ? "View Calls" : "Sign in"}
             <ArrowUpRight />
           </button>
         </div>
@@ -331,8 +411,8 @@ export function OwnerDashboard({
           <div className="dash-row-text">
             <b>Owner sign in required</b>
             <small>
-              Sign in to view Belagavi caller analytics, recordings, extracted
-              requirements, and callback queue.
+              Sign in to view Belagavi caller demand, budgets, urgency, and
+              callback queue.
             </small>
           </div>
           <button
@@ -345,111 +425,105 @@ export function OwnerDashboard({
         </div>
       ) : (
         <>
-          {/* Hero KPI Strip */}
-          <div className="kpi-grid">
-            <div className="kpi-card">
-              <div className="kpi-top">
-                <span>Calls answered</span>
-                <PhoneIncoming />
+          {/* 5 Clean Executive KPI Cards */}
+          <div className="hero-kpi-wrap">
+            <div className="hero-kpi-grid">
+              <div className="hero-kpi">
+                <strong>{stats.total}</strong>
+                <span>calls answered</span>
               </div>
-              <strong className="kpi-value">{stats.total}</strong>
-              <small>
-                <Clock3 /> {fmtDuration(stats.avgDuration)} avg length
-              </small>
+              <div className="hero-kpi hero-kpi-highlight">
+                <strong>{stats.conversations}</strong>
+                <span>conversations</span>
+              </div>
+              <div className="hero-kpi">
+                <strong>{stats.seekers}</strong>
+                <span>looking for property</span>
+              </div>
+              <div className="hero-kpi">
+                <strong>{stats.owners}</strong>
+                <span>owners listing</span>
+              </div>
+              <button
+                type="button"
+                className="hero-kpi hero-kpi-btn"
+                onClick={onOpenCalls}
+              >
+                <strong>{stats.callbacks}</strong>
+                <span>callbacks requested</span>
+              </button>
             </div>
-
-            <button
-              type="button"
-              className={`kpi-card kpi-clickable ${stats.callbacks > 0 ? "kpi-warn" : ""}`}
-              onClick={onOpenCalls}
-            >
-              <div className="kpi-top">
-                <span>Callbacks waiting</span>
-                <PhoneCall />
-              </div>
-              <strong className="kpi-value">{stats.callbacks}</strong>
-              <small>
-                {stats.total
-                  ? `${Math.round((stats.callbacks / stats.total) * 100)}% of calls need follow-up`
-                  : "All caught up"}
-              </small>
-            </button>
-
-            <div className="kpi-card">
-              <div className="kpi-top">
-                <span>Seekers vs. Owners</span>
-                <Users />
-              </div>
-              <strong className="kpi-value">
-                {stats.seekers} <span className="kpi-sep">/</span>{" "}
-                {stats.ownerCount}
-              </strong>
-              <small>
-                {stats.buyCount} buy · {stats.rentCount} rent ·{" "}
-                {stats.ownerCount} listing
-              </small>
-            </div>
-
-            <div className="kpi-card">
-              <div className="kpi-top">
-                <span>Voice spend</span>
-                <IndianRupee />
-              </div>
-              <strong className="kpi-value">
-                ₹{stats.totalCost.toFixed(2)}
-              </strong>
-              <small>₹{stats.avgCost.toFixed(2)} avg per call</small>
-            </div>
+            {stats.hungUpEarly > 0 && (
+              <p className="hero-kpi-note">
+                {stats.hungUpEarly}{" "}
+                {stats.hungUpEarly === 1 ? "caller" : "callers"} hung up before
+                saying what they needed.
+              </p>
+            )}
           </div>
 
-          {/* 2-Column Visual Analytics */}
+          {/* Budgets and Urgency — 4-Column Analytics Grid */}
+          <section className="section-block">
+            <h2 className="section-title">Budgets and urgency</h2>
+            <div className="budget-grid">
+              <div className="panel-card">
+                <span className="eyebrow">BUYING · TOTAL BUDGET</span>
+                <MetricBars
+                  rows={stats.buyCalls > 0 ? stats.buyRows : []}
+                  emptyText="Nothing recorded yet."
+                />
+              </div>
+
+              <div className="panel-card">
+                <span className="eyebrow">RENTING · PER MONTH</span>
+                <MetricBars
+                  rows={stats.rentCalls > 0 ? stats.rentRows : []}
+                  emptyText="Nothing recorded yet."
+                />
+              </div>
+
+              <div className="panel-card">
+                <span className="eyebrow">HOW SOON THEY NEED IT</span>
+                <MetricBars
+                  rows={stats.seekers > 0 ? stats.urgencyRows : []}
+                  emptyText="Nothing recorded yet."
+                />
+              </div>
+
+              <div className="panel-card">
+                <span className="eyebrow">PROPERTY TYPE WANTED</span>
+                <MetricBars
+                  rows={stats.propRows}
+                  emptyText="Nothing recorded yet."
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Bottom 2-Column Belagavi Areas & Languages/Spend */}
           <div className="analytics-grid">
             <section className="panel-card">
               <div className="panel-head">
                 <div>
-                  <h3>Demand &amp; intent breakdown</h3>
-                  <small>Classified from structured call extractions</small>
+                  <span className="eyebrow">TOP BELAGAVI AREAS</span>
+                  <small>Most requested localities</small>
                 </div>
-                <TrendingUp />
+                <MapPin />
               </div>
-              <div className="bar-list">
-                {intentBars.map((item) => {
-                  const pct = stats.total
-                    ? Math.round((item.count / stats.total) * 100)
-                    : 0;
-                  const width = item.count
-                    ? Math.max(4, Math.round((item.count / maxIntent) * 100))
-                    : 0;
-                  return (
-                    <div key={item.label} className="bar-row">
-                      <div className="bar-meta">
-                        <span>{item.label}</span>
-                        <strong>
-                          {item.count}{" "}
-                          <small className="bar-pct">({pct}%)</small>
-                        </strong>
-                      </div>
-                      <div className="bar-track">
-                        <div
-                          className="bar-fill"
-                          style={{
-                            width: `${width}%`,
-                            backgroundColor: item.color,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+              <MetricBars
+                rows={stats.topAreas}
+                emptyText="No areas recorded yet."
+              />
             </section>
 
             <section className="panel-card">
               <div className="panel-head">
                 <div>
-                  <h3>Languages &amp; top Belagavi areas</h3>
+                  <span className="eyebrow">LANGUAGES &amp; VOICE SPEND</span>
                   <small>
-                    Auto-detected call language and requested localities
+                    {fmtDuration(stats.avgDuration)} avg call · ₹
+                    {stats.totalCost.toFixed(2)} total (₹
+                    {stats.avgCost.toFixed(2)}/call)
                   </small>
                 </div>
                 <Globe />
@@ -495,146 +569,8 @@ export function OwnerDashboard({
                   );
                 })}
               </div>
-
-              <div className="area-section">
-                <div className="area-title">
-                  <MapPin />
-                  <span>Top requested Belagavi areas</span>
-                </div>
-                {stats.topAreas.length ? (
-                  <div className="area-chips">
-                    {stats.topAreas.map(([area, count]) => (
-                      <span key={area} className="area-chip">
-                        {area}
-                        <b>{count}</b>
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <small>No localities captured in this range yet.</small>
-                )}
-              </div>
             </section>
           </div>
-
-          {/* Market Snapshot Strip */}
-          <div className="insight-grid">
-            <div className="dash-tile">
-              <small>Buying budget range</small>
-              <strong>{stats.buyRange}</strong>
-            </div>
-            <div className="dash-tile">
-              <small>Monthly rent range</small>
-              <strong>{stats.rentRange}</strong>
-            </div>
-            <div className="dash-tile">
-              <small>Top property type</small>
-              <strong>{stats.topProp}</strong>
-            </div>
-            <div className="dash-tile">
-              <small>Active voice stack</small>
-              <strong>
-                {status?.sttProvider || "sarvam"} · {status?.model || "105b"}
-              </strong>
-            </div>
-          </div>
-
-          {/* Recent Calls Queue */}
-          <section className="panel-card">
-            <div className="panel-head">
-              <div>
-                <h3>Recent calls</h3>
-                <small>Latest caller requirements and listings</small>
-              </div>
-              <div className="panel-actions">
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={onOpenConfig}
-                >
-                  <Settings2 />
-                  Agent config
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={onOpenCalls}
-                >
-                  View all calls
-                  <ArrowUpRight />
-                </button>
-              </div>
-            </div>
-
-            {rangedCalls.length === 0 ? (
-              <div className="empty-state">
-                No calls recorded in this time window yet.
-              </div>
-            ) : (
-              <div className="recent-table-wrap">
-                <table className="recent-table">
-                  <thead>
-                    <tr>
-                      <th>Caller</th>
-                      <th>Lang</th>
-                      <th>Intent</th>
-                      <th>Property &amp; Area</th>
-                      <th>Budget</th>
-                      <th>Duration</th>
-                      <th>When</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rangedCalls.slice(0, 6).map((c) => {
-                      const ex = c.extracted;
-                      const lang = LANG_META[c.primaryLanguage] || LANG_META.kn;
-                      const wants = ex?.wants_to || ex?.call_type || "Enquiry";
-                      return (
-                        <tr
-                          key={c.id}
-                          onClick={onOpenCalls}
-                          className="recent-row"
-                        >
-                          <td>
-                            <div className="caller-cell">
-                              <strong>
-                                {ex?.caller_name || c.callerPhone || "Caller"}
-                              </strong>
-                              {ex?.caller_name && c.callerPhone && (
-                                <small>{c.callerPhone}</small>
-                              )}
-                            </div>
-                          </td>
-                          <td>
-                            <span
-                              className="lang-badge"
-                              style={{ color: lang.color }}
-                            >
-                              {lang.short}
-                            </span>
-                          </td>
-                          <td>
-                            <span className="intent-pill">{wants}</span>
-                          </td>
-                          <td>
-                            <div className="prop-cell">
-                              <span>{ex?.property_type || "—"}</span>
-                              {ex?.area && <small>{ex.area}</small>}
-                            </div>
-                          </td>
-                          <td>{ex?.budget || "—"}</td>
-                          <td className="mono">
-                            {fmtDuration(c.durationSeconds)}
-                          </td>
-                          <td className="muted-cell">{fmtWhen(c.startedAt)}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
         </>
       )}
     </div>
