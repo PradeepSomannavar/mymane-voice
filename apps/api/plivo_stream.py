@@ -15,9 +15,9 @@ from datetime import timedelta
 from typing import Any
 from uuid import uuid4
 
+import numpy as np
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 from livekit import api, rtc
-import numpy as np
 
 from apps import config
 

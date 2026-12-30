@@ -36,7 +36,6 @@ from apps import config
 from apps.agent.behavior import (
     ACK,
     Silence,
-    T,
     V,
     clean,
     delivery,
@@ -577,8 +576,8 @@ async def entry(ctx: JobContext):
             meta_obj = json.loads(raw_meta)
             if isinstance(meta_obj, dict) and meta_obj.get("caller_phone"):
                 caller_phone = str(meta_obj["caller_phone"]).strip()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).debug("Ignored malformed participant metadata: %s", exc)
     pg_repo, runtime_cfg = await asyncio.to_thread(_runtime_from_db)
     voice_model = runtime_cfg.voice_model if runtime_cfg else V.model
     voice_speaker = runtime_cfg.voice_speaker if runtime_cfg else V.speaker

@@ -343,7 +343,9 @@ class PostgresInventory:
             digits = re.sub(r"\D+", "", caller_phone)
             if len(digits) >= 10:
                 usage_payload["caller_phone"] = (
-                    f"+{digits}" if not caller_phone.strip().startswith("+") else caller_phone.strip()
+                    f"+{digits}"
+                    if not caller_phone.strip().startswith("+")
+                    else caller_phone.strip()
                 )
         cost_inr = estimate_usage_cost_inr(duration, usage_counts)
         if not english_summary and ext.get("summary"):
