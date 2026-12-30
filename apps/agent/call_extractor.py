@@ -19,21 +19,24 @@ Return ONLY a valid JSON object (no markdown, no explanation) with these exact k
   "call_type": "One of: 'Buy or rent', 'Listing', 'Enquiry', 'Other'",
   "wants_to": "Short action: 'Buy', 'Rent', 'Lease', 'PG', 'Sell', 'Rent out', 'Lease out', 'Information', or ''",
   "intent": "One of: 'buy', 'rent', 'lease_seek', 'pg', 'sell', 'lease_offer', 'info', ''",
-  "property_type": "e.g. 'Agricultural land', '2 BHK flat', 'Plot', 'Independent house', 'Commercial shop', 'PG', or ''",
-  "details": "Size/specs e.g. '0.5 acre, 15-20 gunta', '2 BHK', '250 sq ft, main road', 'East facing', or ''",
-  "area": "Belagavi locality name in English e.g. 'Bhagya Nagar', 'Sadashiv Nagar', 'Shahapur', 'Tilakwadi', or ''",
-  "budget": "Human-readable budget e.g. '15-20 lakh', '₹15,000/month', '1 crore', or ''",
+  "property_type": "e.g. 'Agricultural land', '2 BHK flat', 'Plot', 'Independent house', 'Commercial shop', 'Office', 'Godown', 'PG', or ''",
+  "details": "Size/specs e.g. '0.5 acre, 15-20 gunta', '2 BHK', '30x40 ft, third floor', '250 sq ft, main road', or ''",
+  "area": "Belagavi locality name(s) in English (e.g. 'Bhagya Nagar, Tilakwadi'), or 'Any area in Belagavi' / 'Any quiet area in Belagavi' if caller is flexible, or ''",
+  "budget": "Human-readable budget or expected rent/price e.g. '15-20 lakh', '₹20,000/month', '1 crore', 'Flexible', or ''",
   "budget_inr": null or integer rupees (e.g. 15000, 1500000, 10000000),
   "bedrooms": null or integer (e.g. 2, 3),
-  "how_soon": "Urgency in English e.g. 'Immediately', '15 days', '1-2 months', 'Later', or ''",
+  "how_soon": "Urgency/availability in English e.g. 'Immediately', '15 days', '1-2 months', 'Later', or ''",
   "callback_needed": true or false,
-  "callback_reason": "Brief English reason if callback_needed is true e.g. 'waiting for matching options and site visit', else ''",
-  "request": "One crisp English sentence summarizing what the caller wants",
-  "summary": "1-2 concise English sentences summarizing the call and caller context"
+  "callback_reason": "Accurate brief English reason matching the caller's ACTUAL intent (for seekers: 'Share matching options and arrange site visit'; for owner listings: 'Verify property details and publish listing'; for general info/loan/other: state their actual query), else ''",
+  "request": "One crisp English sentence summarizing what the caller actually wants (include both requirements if multi-intent, e.g. buying AND selling)",
+  "summary": "1-2 concise, accurate English sentences summarizing the call and caller context"
 }
 Rules:
-- Known Belagavi localities: Bhagya Nagar, Tilakwadi, Sadashiv Nagar, Hanuman Nagar, Hindwadi, Shahapur, Khade Bazar, Angol, Vadgaon, Udyambag, Kanabargi, Mahantesh Nagar, Nehru Nagar, Rani Chennamma Nagar, Parvati Nagar, Malmaruti, Jadhav Nagar, Shahu Nagar, Camp, Goaves, RPD Cross, Khasbag, Ganeshpur, Peeranwadi, Macche, Airport Road, Nanawadi.
-- This transcript comes from noisy Indian mobile phone ASR across Kannada, Marathi, Hindi, and English. Use phonetic reasoning and Belagavi real-estate domain knowledge to recover the caller's intended meaning for ANY misheard locality (normalize to the real Belagavi spelling above), property type, unit (BHK, gunta, acre, sq ft), or budget amount.
+- Match `callback_reason`, `request`, and `summary` STRICTLY to the caller's actual intent: NEVER mention 'matching options' or 'site visit' when the caller is an owner listing their own property to sell/rent/lease out!
+- If the caller says any area/place in Belagavi is okay (or prefers a quiet/main-road area), record `area` as 'Any area in Belagavi' (or 'Any quiet area in Belagavi') rather than leaving it blank or inventing a locality.
+- If the caller has multiple intents (e.g. wants to buy one property AND sell/rent out another), set primary fields to the main intent and clearly describe BOTH in `request`, `details`, and `summary`.
+- Known Belagavi localities: Bhagya Nagar, Tilakwadi, Sadashiv Nagar, Hanuman Nagar, Hindwadi, Shahapur, Khade Bazar, Angol, Vadgaon, Udyambag, Kanabargi, Mahantesh Nagar, Nehru Nagar, Rani Chennamma Nagar, Parvati Nagar, Malmaruti, Jadhav Nagar, Shahu Nagar, Camp, Goaves, RPD Cross, Khasbag, Ganeshpur, Peeranwadi, Macche, Airport Road, Nanawadi, Subhash Nagar.
+- This transcript comes from noisy Indian mobile phone ASR across Kannada, Marathi, Hindi, and English. Use phonetic reasoning and Belagavi real-estate domain knowledge to recover the caller's intended meaning for ANY misheard locality (normalize to the real Belagavi spelling above), property type, unit (BHK, gunta, acre, sq ft, 30x40), or budget amount.
 - NEVER copy nonsensical or garbled ASR artifacts verbatim into details, request, or summary — either normalize them to the clear intended real-estate term or omit unintelligible noise.
 - Never invent facts not supported by the conversation; leave truly unknown fields as empty string or null."""
 
