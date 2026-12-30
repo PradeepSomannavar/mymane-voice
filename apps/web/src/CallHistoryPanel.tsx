@@ -45,6 +45,24 @@ type CustomerSummary = {
   preferredLanguage?: string;
 };
 
+type ExtractedDetails = {
+  caller_name?: string;
+  call_type?: string;
+  wants_to?: string;
+  intent?: string;
+  property_type?: string;
+  details?: string;
+  area?: string;
+  budget?: string;
+  budget_inr?: number | null;
+  bedrooms?: number | null;
+  how_soon?: string;
+  callback_needed?: boolean;
+  callback_reason?: string;
+  request?: string;
+  summary?: string;
+};
+
 type CallSummary = {
   id: string;
   roomName: string;
@@ -58,6 +76,8 @@ type CallSummary = {
   matchedPropertyIds: string[];
   transferOutcome: string;
   estimatedCostInr: number;
+  callerPhone?: string | null;
+  extracted?: ExtractedDetails | null;
   recording: RecordingView | null;
   lead?: LeadSummary | null;
   customer?: CustomerSummary | null;
@@ -529,29 +549,82 @@ export function CallHistoryPanel({
 
             <dt>Caller</dt>
             <dd>
-              {selected.customer?.displayName || "Caller"}
-              {selected.customer?.phoneMasked
-                ? ` · ${selected.customer.phoneMasked}`
-                : ""}
+              {selected.callerPhone ||
+                selected.customer?.phoneMasked ||
+                selected.extracted?.caller_name ||
+                selected.customer?.displayName ||
+                "Caller"}
             </dd>
 
             <dt>Length</dt>
             <dd>{fmtLen(selected.durationSeconds)}</dd>
 
-            <dt>Wants to</dt>
-            <dd>{intentLabel(selected.lead?.intent)}</dd>
+            <dt>Name</dt>
+            <dd>
+              {selected.extracted?.caller_name ||
+                selected.customer?.displayName ||
+                "—"}
+            </dd>
 
-            <dt>Property</dt>
-            <dd>{propText}</dd>
+            {selected.extracted?.call_type && (
+              <>
+                <dt>Call type</dt>
+                <dd>{selected.extracted.call_type}</dd>
+              </>
+            )}
+
+            {selected.extracted?.request && (
+              <>
+                <dt>Request</dt>
+                <dd>{selected.extracted.request}</dd>
+              </>
+            )}
+
+            <dt>Wants to</dt>
+            <dd>
+              {selected.extracted?.wants_to ||
+                intentLabel(selected.lead?.intent)}
+            </dd>
+
+            <dt>Property type</dt>
+            <dd>{selected.extracted?.property_type || propText}</dd>
+
+            {selected.extracted?.details && (
+              <>
+                <dt>Details</dt>
+                <dd>{selected.extracted.details}</dd>
+              </>
+            )}
 
             <dt>Area</dt>
-            <dd>{selected.lead?.locality || "—"}</dd>
+            <dd>
+              {selected.extracted?.area || selected.lead?.locality || "—"}
+            </dd>
 
             <dt>Budget</dt>
-            <dd>{fmtInrShort(selected.lead?.amountInr)}</dd>
+            <dd>
+              {selected.extracted?.budget ||
+                fmtInrShort(selected.lead?.amountInr)}
+            </dd>
+
+            {selected.extracted?.how_soon && (
+              <>
+                <dt>How soon</dt>
+                <dd>{selected.extracted.how_soon}</dd>
+              </>
+            )}
 
             <dt>Callback needed</dt>
-            <dd>{needsCb ? "Yes" : "No"}</dd>
+            <dd>
+              {needsCb || selected.extracted?.callback_needed ? "Yes" : "No"}
+            </dd>
+
+            {selected.extracted?.callback_reason && (
+              <>
+                <dt>Why</dt>
+                <dd>{selected.extracted.callback_reason}</dd>
+              </>
+            )}
 
             <dt>Language</dt>
             <dd>{langName(selected.primaryLanguage)}</dd>
@@ -564,7 +637,9 @@ export function CallHistoryPanel({
             )}
 
             <dt>Summary</dt>
-            <dd>{selected.englishSummary || "—"}</dd>
+            <dd>
+              {selected.extracted?.summary || selected.englishSummary || "—"}
+            </dd>
 
             {selected.recording && (
               <>
@@ -746,7 +821,14 @@ export function CallHistoryPanel({
             </thead>
             <tbody>
               {filteredCalls.map((c) => {
-                const needsCb = c.transferOutcome !== "none";
+                const needsCb =
+                  c.transferOutcome !== "none" ||
+                  Boolean(c.extracted?.callback_needed);
+                const callerDisplay =
+                  c.extracted?.caller_name ||
+                  c.customer?.displayName ||
+                  "Caller";
+                const phoneSub = c.callerPhone || c.customer?.phoneMasked;
                 return (
                   <tr
                     key={c.id}
@@ -757,25 +839,28 @@ export function CallHistoryPanel({
                       {fmtDateIst(c.startedAt)}
                     </td>
                     <td>
-                      <b>{c.customer?.displayName || "Caller"}</b>
-                      {c.customer?.phoneMasked && (
+                      <b>{callerDisplay}</b>
+                      {phoneSub && (
                         <div>
-                          <small>{c.customer.phoneMasked}</small>
+                          <small>{phoneSub}</small>
                         </div>
                       )}
                     </td>
                     <td>
                       <span className="ws-badge ws-badge-accent">
-                        {intentLabel(c.lead?.intent)}
+                        {c.extracted?.wants_to || intentLabel(c.lead?.intent)}
                       </span>
                     </td>
                     <td>
-                      {c.lead
-                        ? `${c.lead.bedrooms ? `${c.lead.bedrooms} BHK ` : ""}${c.lead.propertyType}`
-                        : "—"}
+                      {c.extracted?.property_type ||
+                        (c.lead
+                          ? `${c.lead.bedrooms ? `${c.lead.bedrooms} BHK ` : ""}${c.lead.propertyType}`
+                          : "—")}
                     </td>
-                    <td>{c.lead?.locality || "—"}</td>
-                    <td>{fmtInrShort(c.lead?.amountInr)}</td>
+                    <td>{c.extracted?.area || c.lead?.locality || "—"}</td>
+                    <td>
+                      {c.extracted?.budget || fmtInrShort(c.lead?.amountInr)}
+                    </td>
                     <td>
                       {needsCb ? (
                         <span className="ws-badge ws-badge-good">Yes</span>

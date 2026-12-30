@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
@@ -15,6 +17,7 @@ from apps.agent.inventory import LeadRecord, PropertyListing
 from packages.database.models import (
     AgentConfig,
     CallRecord,
+    CustomerProfile,
     Employee,
     KnowledgeDocument,
     Property,
@@ -264,6 +267,47 @@ class PostgresInventory:
             db.commit()
             return row.id, assignee_id
 
+    def _upsert_caller_customer(
+        self,
+        db: Session,
+        *,
+        caller_phone: str | None,
+        caller_name: str,
+        primary_language: str,
+    ) -> str | None:
+        digits = re.sub(r"\D+", "", caller_phone or "")
+        if len(digits) < 10 or len(digits) > 15:
+            return None
+        phone_hash = hashlib.sha256(digits.encode("utf-8")).hexdigest()
+        last4 = digits[-4:]
+        existing = db.scalar(
+            select(CustomerProfile).where(
+                CustomerProfile.phone_hash == phone_hash,
+                CustomerProfile.deleted_at.is_(None),
+            )
+        )
+        if existing is not None:
+            if caller_name and (
+                not existing.display_name or existing.display_name.startswith("Caller")
+            ):
+                existing.display_name = caller_name[:160]
+            if primary_language:
+                existing.preferred_language = primary_language
+            db.flush()
+            return existing.id
+        display = caller_name[:160] if caller_name else f"Caller ••••{last4}"
+        cust = CustomerProfile(
+            phone_hash=phone_hash,
+            phone_last4=last4,
+            display_name=display,
+            preferred_language=primary_language or "kn",
+            preferences_json="{}",
+            owner_employee_id=self._pick_assignee_id(db),
+        )
+        db.add(cust)
+        db.flush()
+        return cust.id
+
     def save_call_record(
         self,
         *,
@@ -281,16 +325,31 @@ class PostgresInventory:
         direction: str = "browser_trial",
         english_summary: str | None = None,
         recording: dict[str, Any] | None = None,
+        caller_phone: str | None = None,
+        extracted: dict[str, Any] | None = None,
     ) -> str:
         """Persist a completed live call record into PostgreSQL (idempotent by room_name)."""
         duration = max(0, round((ended_at - started_at).total_seconds()))
-        usage_payload = {
+        ext = extracted or {}
+        usage_payload: dict[str, Any] = {
             "stt_seconds": round(float(usage_counts.get("audio", 0.0) or 0.0), 2),
             "tts_chars": int(usage_counts.get("characters", 0) or 0),
             "llm_input_tokens": int(usage_counts.get("input", 0) or 0),
             "llm_output_tokens": int(usage_counts.get("output", 0) or 0),
         }
+        if ext:
+            usage_payload["extracted"] = ext
+        if caller_phone:
+            digits = re.sub(r"\D+", "", caller_phone)
+            if len(digits) >= 10:
+                usage_payload["caller_phone"] = (
+                    f"+{digits}"
+                    if not caller_phone.strip().startswith("+")
+                    else caller_phone.strip()
+                )
         cost_inr = estimate_usage_cost_inr(duration, usage_counts)
+        if not english_summary and ext.get("summary"):
+            english_summary = str(ext["summary"]).strip()
         if not english_summary:
             parts = [
                 f"{primary_language.upper()} call ({duration}s, {len(turns)} turn(s))",
@@ -307,6 +366,47 @@ class PostgresInventory:
             existing = db.scalar(select(CallRecord).where(CallRecord.room_name == room_name))
             if existing is not None:
                 return existing.id
+            customer_id = self._upsert_caller_customer(
+                db,
+                caller_phone=caller_phone,
+                caller_name=str(ext.get("caller_name") or "").strip(),
+                primary_language=primary_language or "kn",
+            )
+            final_lead_id = lead_id
+            if final_lead_id is None and (
+                ext.get("intent") or ext.get("property_type") or ext.get("area")
+            ):
+                ext_intent = str(ext.get("intent") or "buy")
+                if ext_intent not in ("buy", "rent", "lease_seek", "pg", "sell", "lease_offer"):
+                    ext_intent = "buy"
+                extras = [
+                    p
+                    for p in (
+                        str(ext.get("budget") or "").strip(),
+                        f"details:{ext['details']}" if ext.get("details") else "",
+                        f"timeline:{ext['how_soon']}" if ext.get("how_soon") else "",
+                        f"caller:{ext['caller_name']}" if ext.get("caller_name") else "",
+                    )
+                    if p
+                ]
+                auto_lead = PropertyLead(
+                    intent=ext_intent,
+                    property_type=str(ext.get("property_type") or "property")[:64],
+                    locality=str(ext.get("area") or "Belagavi")[:120],
+                    amount_inr=ext.get("budget_inr"),
+                    raw_expression=" | ".join(extras)[:500],
+                    bedrooms=ext.get("bedrooms"),
+                    source_room=room_name,
+                    status="new",
+                )
+                db.add(auto_lead)
+                db.flush()
+                final_lead_id = auto_lead.id
+
+            effective_outcome = transfer_outcome
+            if effective_outcome == "none" and ext.get("callback_needed"):
+                effective_outcome = "callback_scheduled"
+
             ended_utc = ended_at if ended_at.tzinfo else ended_at.replace(tzinfo=UTC)
             row = CallRecord(
                 room_name=room_name,
@@ -318,10 +418,11 @@ class PostgresInventory:
                 turns_json=json.dumps(turns, ensure_ascii=False),
                 english_summary=english_summary,
                 matched_property_ids_json=json.dumps(matched_property_ids, ensure_ascii=False),
-                transfer_outcome=transfer_outcome,
+                transfer_outcome=effective_outcome,
                 usage_json=json.dumps(usage_payload, ensure_ascii=False),
                 estimated_cost_inr=cost_inr,
-                lead_id=lead_id,
+                customer_id=customer_id,
+                lead_id=final_lead_id,
                 task_id=task_id,
                 handled_by_employee_id=handled_by_employee_id,
             )

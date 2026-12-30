@@ -22,7 +22,7 @@ def tool(name):
         return str(local.resolve())
     if executable := shutil.which(name):
         return executable
-    raise SystemExit(f"Missing {name}. See CONTRIBUTING.md for setup.")
+    raise SystemExit(f"Missing {name}. See README.md for setup.")
 
 
 def main():

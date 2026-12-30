@@ -67,6 +67,8 @@ class TrialActions:
         knowledge_lookup: Callable[[str], list[Any]] | None = None,
         task_sink: Callable[..., Any] | None = None,
         hangup_sink: Callable[[str], Any] | None = None,
+        *,
+        require_saved_lead: bool = True,
     ) -> None:
         self.notify = notify
         self.repository = repository
@@ -74,6 +76,7 @@ class TrialActions:
         self.knowledge_lookup = knowledge_lookup
         self.task_sink = task_sink
         self.hangup_sink = hangup_sink
+        self.require_saved_lead = require_saved_lead
         self.ended_reason: str | None = None
         self.active_intent: IntentKind | None = None
         self.active_filters: dict[str, Any] = {}
@@ -133,17 +136,18 @@ class TrialActions:
         if not matches:
             self.report("Rental search · No active match")
             return (
-                "No active match right now. State that briefly without guessing prices or pushing "
-                "a higher budget, then ask the next missing Flow 1 question (how soon they need it, "
-                "whether we can send matches on WhatsApp to this number, or their name) and call qualify_seeker."
+                "No active match right now. Tell the caller warmly in everyday words "
+                "(NEVER say 'active listing' or 'list') that nothing is ready in that budget right now, "
+                "without guessing prices or pushing a higher budget, then ask ONLY ONE next missing question "
+                "(never combine two questions in one turn)."
             )
         self._record_matches(matches)
         refs = ", ".join(row.reference for row in matches)
         self.report(f"Rental search · {refs} matched")
         return (
             " ".join(_format_listing(row) for row in matches)
-            + " Share this match briefly, then ask any remaining Flow 1 closing question "
-            "(how soon they need it, WhatsApp consent to send matches, or their name) one at a time."
+            + " Share this match briefly in everyday words, then ask ONLY ONE next missing question "
+            "(never combine two questions in one turn)."
         )
 
     @function_tool
@@ -169,15 +173,18 @@ class TrialActions:
         if not matches:
             self.report("Purchase search · No active match")
             return (
-                "No active sale listing matched right now. State that briefly without guessing prices, "
-                "then ask the next missing Flow 1 question (how soon, WhatsApp consent, or name) and call qualify_seeker."
+                "No active match right now. Tell the caller warmly in everyday words "
+                "(NEVER say 'active listing' or 'list') that nothing is ready in that budget right now, "
+                "without guessing prices, then ask ONLY ONE next missing question "
+                "(never combine two questions in one turn)."
             )
         self._record_matches(matches)
         refs = ", ".join(row.reference for row in matches)
         self.report(f"Purchase search · {refs} matched")
         return (
             " ".join(_format_listing(row) for row in matches)
-            + " Share this match briefly, then ask any remaining Flow 1 closing question (how soon, WhatsApp consent, or name)."
+            + " Share this match briefly in everyday words, then ask ONLY ONE next missing question "
+            "(never combine two questions in one turn)."
         )
 
     @function_tool
@@ -201,15 +208,18 @@ class TrialActions:
         if not matches:
             self.report("Lease search · No active match")
             return (
-                "No active lease listing matched right now. State that briefly without guessing prices, "
-                "then ask the next missing Flow 1 question (how soon, WhatsApp consent, or name) and call qualify_seeker."
+                "No active match right now. Tell the caller warmly in everyday words "
+                "(NEVER say 'active listing' or 'list') that nothing is ready in that budget right now, "
+                "without guessing prices, then ask ONLY ONE next missing question "
+                "(never combine two questions in one turn)."
             )
         self._record_matches(matches)
         refs = ", ".join(row.reference for row in matches)
         self.report(f"Lease search · {refs} matched")
         return (
             " ".join(_format_listing(row) for row in matches)
-            + " Share this match briefly, then ask any remaining Flow 1 closing question (how soon, WhatsApp consent, or name)."
+            + " Share this match briefly in everyday words, then ask ONLY ONE next missing question "
+            "(never combine two questions in one turn)."
         )
 
     @function_tool
@@ -273,12 +283,12 @@ class TrialActions:
             return (
                 f"Seller listing details saved (asking INR {asking_inr}) and call hangup scheduled. "
                 "Ask no more questions, do not quote fees or repeat a summary; "
-                "speak one brief warm closing greeting with 'ನಮಸ್ಕಾರ' now."
+                "close warmly and naturally in one brief sentence (do NOT say 'ನಮಸ್ಕಾರ')."
             )
         return (
             f"Seller listing details saved (asking INR {asking_inr}). "
             "Ask no more questions, do not quote fees or repeat a summary; "
-            "give one brief warm closing greeting with 'ನಮಸ್ಕಾರ'."
+            "close warmly and naturally in one brief sentence (do NOT say 'ನಮಸ್ಕಾರ')."
         )
 
     @function_tool
@@ -318,11 +328,11 @@ class TrialActions:
             return (
                 "Owner lease details saved and call hangup scheduled. "
                 "Ask no more questions, do not quote fees or repeat a summary; "
-                "speak one brief warm closing greeting with 'ನಮಸ್ಕಾರ' now."
+                "close warmly and naturally in one brief sentence (do NOT say 'ನಮಸ್ಕಾರ')."
             )
         return (
             "Owner lease details saved. Ask no more questions, do not quote fees or repeat a summary; "
-            "give one brief warm closing greeting with 'ನಮಸ್ಕಾರ'."
+            "close warmly and naturally in one brief sentence (do NOT say 'ನಮಸ್ಕಾರ')."
         )
 
     @function_tool
@@ -377,7 +387,7 @@ class TrialActions:
         caller_name: str = "",
         end_call: bool = True,
     ) -> str:
-        """Record a buyer, renter, lease-seeker, or PG caller's qualification details including timeline and WhatsApp consent."""
+        """Record a buyer, renter, lease-seeker, or PG caller's qualification details including timeline (do NOT ask for WhatsApp)."""
         mapped_intent: IntentKind = "lease_seek" if intent == "lease" else intent
         self._switch_intent(mapped_intent)
         kind = normalize_property_type(property_type) or property_type.strip()
@@ -399,11 +409,11 @@ class TrialActions:
             self._schedule_hangup("completed")
             return (
                 "Qualification saved and call hangup scheduled. Do NOT repeat or summarize their details; "
-                "speak one brief warm closing greeting with their name and 'ನಮಸ್ಕಾರ' now."
+                "close warmly and naturally in one brief sentence with their name (do NOT say 'ನಮಸ್ಕಾರ')."
             )
         return (
             "Qualification saved. Do NOT repeat or summarize their details; "
-            "give one brief warm closing greeting with their name and 'ನಮಸ್ಕಾರ'."
+            "close warmly and naturally in one brief sentence with their name (do NOT say 'ನಮಸ್ಕಾರ')."
         )
 
     @function_tool
@@ -425,9 +435,9 @@ class TrialActions:
             self._schedule_hangup("completed")
             return (
                 "Callback logged and call hangup scheduled. "
-                "Tell the caller our team will call back with the details and close with 'ನಮಸ್ಕಾರ' now."
+                "Tell the caller our team will call back with the details and close naturally (do NOT say 'ನಮಸ್ಕಾರ')."
             )
-        return "Callback logged. Tell the caller our team will call back with the details and close with 'ನಮಸ್ಕಾರ'."
+        return "Callback logged. Tell the caller our team will call back with the details and close naturally."
 
     @function_tool
     async def staff_request(self, kind: Literal["handover", "callback"]) -> str:
@@ -458,15 +468,20 @@ class TrialActions:
         """
         if reason not in ("completed", "abuse_confirmed", "human_requested"):
             return "Invalid end_call reason. Continue helping the caller."
-        if reason == "completed" and not self.leads and not self.requests:
+        if (
+            self.require_saved_lead
+            and reason == "completed"
+            and not self.leads
+            and not self.requests
+        ):
             return (
                 "Cannot end call as completed yet because no lead or callback has been saved. "
                 "Continue asking the next missing qualifying question."
             )
-        if reason == "human_requested" and not self.requests:
+        if self.require_saved_lead and reason == "human_requested" and not self.requests:
             return "Log staff_request(kind='callback') first before ending for a human request."
         self.ended_reason = reason
         if self.hangup_sink is not None:
             self.hangup_sink(reason)
         self.report(f"Call ending · {reason}")
-        return "Call hangup scheduled after your closing greeting finishes playing. Speak one brief polite closing with 'ನಮಸ್ಕಾರ' now."
+        return "Call hangup scheduled after your closing finishes playing. Speak one brief natural closing now (do NOT say 'ನಮಸ್ಕಾರ')."

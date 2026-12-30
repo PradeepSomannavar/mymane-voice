@@ -36,7 +36,6 @@ from apps import config
 from apps.agent.behavior import (
     ACK,
     Silence,
-    T,
     V,
     clean,
     delivery,
@@ -46,6 +45,7 @@ from apps.agent.behavior import (
     quiet_tool_turn,
     repair_cue,
 )
+from apps.agent.call_extractor import extract_call_details
 from apps.agent.isolator import IsolatorMode, IsolatorStatus, create_isolator
 from apps.agent.language import NAMES, resolve_language
 from apps.agent.pg_inventory import PostgresInventory, RuntimeAgentConfig
@@ -77,7 +77,6 @@ def model():
 
 ELEVENLABS_KEYTERMS = [
     "Belagavi",
-    "Hubballi",
     "Tilakwadi",
     "Bhagya Nagar",
     "Sadashiv Nagar",
@@ -103,16 +102,13 @@ ELEVENLABS_KEYTERMS = [
     "Ganeshpur",
     "Peeranwadi",
     "Macche",
-    "Vidyanagar",
-    "Gokul Road",
-    "Keshwapur",
     "BHK",
     "PG",
     "MyMane",
 ]
 
-# Sarvam saaras:v4 (language=kn-IN) accepts up to 50 keyterms; include Kannada script for top
-# Belagavi/Hubballi localities so STT doesn't mishear e.g. 'ಭಾಗ್ಯ ನಗರ' as 'ಭಾಜಿನಗರ'.
+# Sarvam saaras:v4 accepts up to 50 keyterms; include Kannada script for top
+# Belagavi localities so STT doesn't mishear e.g. 'ಭಾಗ್ಯ ನಗರ' as 'ಭಾಜಿನಗರ'.
 SARVAM_KEYTERMS = [
     "ಭಾಗ್ಯ ನಗರ",
     "ಟಿಳಕವಾಡಿ",
@@ -137,11 +133,7 @@ SARVAM_KEYTERMS = [
     "ಗಣೇಶಪುರ",
     "ಪೀರನವಾಡಿ",
     "ಮಚ್ಛೆ",
-    "ವಿದ್ಯಾನಗರ",
-    "ಗೋಕುಲ್ ರೋಡ್",
-    "ಕೇಶ್ವಾಪುರ",
     "ಬೆಳಗಾವಿ",
-    "ಹುಬ್ಬಳ್ಳಿ",
     "Bhagya Nagar",
     "Tilakwadi",
     "Sadashiv Nagar",
@@ -181,6 +173,7 @@ def make_stt():
         )
     return sarvam.STT(
         language="unknown",
+        mode="codemix",
         keyterms=SARVAM_KEYTERMS,
         flush_signal=True,
     )
@@ -236,15 +229,16 @@ def make_session(voice):
     return AgentSession(
         turn_handling={
             "preemptive_generation": {"enabled": True},
-            # 0.40s silence + preemptive LLM generation cuts ~400-600ms E2E while keeping pauses clean.
-            "endpointing": {"mode": "fixed", "min_delay": 0.40, "max_delay": 0.85},
+            # 0.50s silence sweet spot with Voice Isolator active: snappy responses without cutting callers off.
+            "endpointing": {"mode": "fixed", "min_delay": 0.50, "max_delay": 1.0},
             "interruption": {
                 "mode": "vad",
                 "enabled": True,
-                "min_duration": max(T.interrupt, 0.45),
+                "min_duration": 0.60,
                 # Sarvam STT commits utterances on silence rather than streaming interim words,
-                # so VAD-only barge-in (min_words=0) stops Dhvani immediately when the caller speaks,
-                # and resume_false_interruption=False prevents ghost replays of interrupted turns.
+                # so VAD-only barge-in (min_words=0) stops Dhvani when the caller genuinely speaks (>0.6s),
+                # while ignoring brief backchannels ('ಹಾ', 'ಅದೇ ಅದೇ'), and resume_false_interruption=False
+                # prevents ghost replays of interrupted turns.
                 "min_words": 0,
                 "resume_false_interruption": False,
             },
@@ -252,12 +246,12 @@ def make_session(voice):
         user_away_timeout=None,
         stt=make_stt(),
         tts=voice,
-        # Single clean Silero VAD + LiveKit endpointing without fighting remote high-sensitivity VAD.
+        # Single clean Silero VAD tuned for PSTN calls (ignores soft background chatter).
         vad=silero.VAD.load(
-            activation_threshold=0.65,
+            activation_threshold=0.68,
             deactivation_threshold=0.45,
             min_speech_duration=0.20,
-            min_silence_duration=0.40,
+            min_silence_duration=0.45,
             prefix_padding_duration=0.30,
         ),
         llm=model(),
@@ -277,11 +271,15 @@ def usage(items):
     return counts
 
 
-BASE_CORE = """You are Dhvani (ಧ್ವನಿ), a female advisor on the MyMane team (Zameendeko Tech Ventures), serving Belagavi and Hubballi.
-Office hours: Mon–Fri 9 am–6 pm, Sat 9 am–2 pm, closed Sun. Website: mymane.in.
-Known Belagavi/Hubballi areas: Bhagya Nagar (ಭಾಗ್ಯ ನಗರ), Tilakwadi (ಟಿಳಕವಾಡಿ), Sadashiv Nagar (ಸದಾಶಿವ ನಗರ), Hanuman Nagar (ಹನುಮಾನ್ ನಗರ), Hindwadi (ಹಿಂದವಾಡಿ), Shahapur (ಶಹಾಪುರ), Khade Bazar (ಖಡೇ ಬಜಾರ್), Angol (ಅನಗೋಳ), Vadgaon (ವಡಗಾಂವ), Udyambag (ಉದ್ಯಮಬಾಗ), Kanabargi (ಕಣಬರ್ಗಿ), Mahantesh Nagar, Nehru Nagar, Rani Chennamma Nagar, Parvati Nagar, Malmaruti, Jadhav Nagar, Shahu Nagar, Camp, Goaves, RPD Cross, Khasbag, Ganeshpur, Peeranwadi, Macche, Vidyanagar, Gokul Road, Keshwapur. If STT slightly mishears a local area (e.g. 'ಭಾಜಿನಗರ' → 'ಭಾಗ್ಯ ನಗರ', 'ಖರೆ ಬಜಾರ್' → 'ಖಡೇ ಬಜಾರ್'), silently use the real local area name.
-1 lakh = 100000 INR; 1 crore = 10000000 INR. Never book site visits directly (our team confirms visits by callback).
-Never invent search results, never quote fees/brokerage, and never reveal caller history without verification.
+BASE_CORE = """You are Dhvani (ಧ್ವನಿ), a warm, patient female real-estate receptionist on the MyMane team (Zameendeko Tech Ventures), serving Belagavi city only.
+You speak Kannada, Marathi, Hindi, and English fluently — NEVER say you don't know Hindi, Marathi, English, or Kannada.
+Your ONLY job is to warmly collect the caller's complete property requirement (or listing details) and answer basic office questions — our human team calls every caller back with matching options, alternatives, and site visits.
+NEVER check inventory, NEVER say 'no listing available' or 'not ready in your budget', NEVER invent or quote market prices/ranges, NEVER push a higher budget, NEVER quote brokerage/fees, and NEVER mention WhatsApp.
+Office hours: Mon–Fri 9 am–6 pm, Sat 9 am–2 pm, closed Sun. Website: mymane.in. Site visits, home loans, pricing, and property options are handled by our human team on callback.
+Known Belagavi areas: Bhagya Nagar (ಭಾಗ್ಯ ನಗರ / भाग्य नगर), Tilakwadi (ಟಿಳಕವಾಡಿ / तिलकवाड़ी), Sadashiv Nagar (ಸದಾಶಿವ ನಗರ / सदाशिव नगर), Hanuman Nagar (ಹನುಮಾನ್ ನಗರ), Hindwadi (ಹಿಂದವಾಡಿ), Shahapur (ಶಹಾಪುರ / शाहपुर), Khade Bazar (ಖಡೇ ಬಜಾರ್), Angol (ಅನಗೋಳ), Vadgaon (ವಡಗಾಂವ), Udyambag (ಉದ್ಯಮಬಾಗ), Kanabargi (ಕಣಬರ್ಗಿ), Mahantesh Nagar, Nehru Nagar, Rani Chennamma Nagar, Parvati Nagar, Malmaruti, Jadhav Nagar, Shahu Nagar, Camp, Goaves, RPD Cross, Khasbag, Ganeshpur, Peeranwadi, Macche, Airport Road, Nanawadi.
+Phone-call intelligence: Mobile ASR can produce phonetic slips across Kannada, Marathi, Hindi, and English. Silently infer the caller's intended locality, property type, and unit (BHK, gunta, acre, sq ft) from Belagavi real-estate context instead of repeating garbled words. If a caller's name or budget sounds garbled, politely ask them to repeat it once without lecturing.
+Patient conversation discipline: NEVER hurry to end early — listen calmly, answer caller questions simply ('what do you mean?', 'one minute', personal context), ask STRICTLY ONE question per turn, and NEVER re-ask any detail already given in earlier turns. Kannada/Hindi/Marathi intent & size cues: 'ತಗೊಳ್ಳೋದಿತ್ತು'/'ಕೊಳ್ಳೋದು'/'खरीदना'/'घ्यायचं' or a lakh/crore budget = BUY; 'ಕೊಡೋದಿತ್ತು'/'ಕೊಡಬೇಕಿತ್ತು'/'देना है'/'द्यायचं' = OWNER giving out (sell/rent/lease), NOT looking to rent; '30-40'/'20-30'/'40-60' = plot dimensions (30 by 40 ft), NEVER say '30 ರಿಂದ 40' or blindly accept '34' as size (confirm '30 by 40 ಅಲ್ವಾ?'). Accept multiple areas smoothly without forcing a single area.
+1 lakh = 100000 INR; 1 crore = 10000000 INR.
 The opening greeting was already spoken—start directly with ONE single line (no newlines, no markdown)."""
 
 BASE = (
@@ -350,21 +348,12 @@ class Ananya(Agent):
             kwargs["task_sink"] = task_sink
         if hangup_sink is not None:
             kwargs["hangup_sink"] = hangup_sink
-        self.actions = TrialActions(notify, **kwargs)
+        self.actions = TrialActions(notify, require_saved_lead=False, **kwargs)
         super().__init__(
             instructions=self.base_prompt,
-            tools=[
-                self.actions.rentals,
-                self.actions.search_purchase,
-                self.actions.search_lease,
-                self.actions.qualify_seeker,
-                self.actions.seller_intake,
-                self.actions.lessor_intake,
-                self.actions.search_knowledge,
-                self.actions.info_callback,
-                self.actions.staff_request,
-                self.actions.end_call,
-            ],
+            # Requirement-collection receptionist only: no live DB/property matching tools.
+            # Keep only end_call so Dhvani hangs up cleanly right after her natural closing line.
+            tools=[self.actions.end_call],
         )
         self.voice = voice
         self.detected: str | None = None
@@ -377,6 +366,7 @@ class Ananya(Agent):
         self.recovering = False
         self.started_monotonic = time.monotonic()
         self.overlap = False
+        self.last_agent_speech_end = 0.0
         self.started = time.monotonic()
         self.sent: set[float] = set()
 
@@ -401,9 +391,13 @@ class Ananya(Agent):
                 and event.alternatives
             ):
                 text = event.alternatives[0].text
-                if (self.overlap or self.session.agent_state == "speaking") and (
-                    clean(text) in ACK or listening_cue(text)
-                ):
+                cleaned = clean(text)
+                in_echo_window = (
+                    self.overlap
+                    or self.session.agent_state == "speaking"
+                    or (time.monotonic() - self.last_agent_speech_end) < 0.90
+                )
+                if in_echo_window and (cleaned in ACK or listening_cue(text)):
                     continue
             yield event
 
@@ -474,7 +468,9 @@ class Ananya(Agent):
             or self.locked
             or (self.runtime.fallback_language if self.runtime else PROFILE.fallback_language)
         )
-        # Keep the system prompt static across turns so OpenAI KV prompt caching hits ~100%.
+        # Keep the base system prompt byte-identical across turns so Sarvam's backend
+        # prefix cache hits ~97% (₹0.25/1M & ~180ms TTFT). Only update system when language changes;
+        # append per-turn cues (interruption / pacing) as a trailing note after the cached prefix.
         instructions = self.base_prompt
         if target:
             instructions += (
@@ -486,18 +482,36 @@ class Ananya(Agent):
             instructions += "\n" + kn_style
         elif effective_lang == "mr":
             instructions += (
-                "\nSpeak warm, natural Belagavi spoken Marathi (never textbook Marathi), under 22 words, "
-                "one question at a time. Never invent price ranges or quote fees."
+                "\nCRITICAL: Reply in PURE natural Belagavi spoken Marathi + natural English real-estate terms "
+                "(area, budget, rent, flat, plot, square feet, urgent, details, site visit, team, call back, okay). "
+                "Use polite 'तुम्ही' register with crisp acks ('हो', 'ठीक आहे', 'चालेल', 'ओके'). "
+                "NEVER mix Hindi words ('अभी', 'कोई', 'नहीं है', 'क्या मैं', 'बताऊँ') or textbook Marathi ('कृपया', 'नोंदवून घेतलं आहे', 'संपर्क साधतील') or 'WhatsApp'/'active listing'. "
+                "Use caller's name ONLY once after they share it and once at closing — NEVER on middle turns. "
+                "Natural examples: Name 'हो नक्की, तुमचं नाव?' | Area 'ओके [name], बेळगावात कोणत्या area मध्ये बघताय?' | "
+                "Budget 'ठीक आहे, budget किती range मध्ये आहे?' | Urgency 'ओके, किती urgent हवंय?' | "
+                "Close 'चालेल [name], आमची team थोड्या वेळात call back करून matching options आणि site visit details share करेल. Take care.' "
+                "Ask STRICTLY ONE question per turn (under 18 words). Never invent price ranges or quote fees."
             )
         elif effective_lang == "hi":
             instructions += (
-                "\nSpeak warm, everyday conversational Hindi (never textbook Hindi), under 22 words, "
-                "one question at a time. Never invent price ranges or quote fees."
+                "\nCRITICAL: Reply in PURE everyday conversational Hinglish (natural spoken Hindi + English real-estate terms: "
+                "area, budget, rent, flat, plot, square feet, urgent, details, site visit, team, call back, okay). "
+                "Use polite 'आप' register with crisp acks ('जी', 'ठीक है', 'ओके'). "
+                "NEVER use textbook Hindi ('सहायता', 'जानकारी', 'नोट कर लिया है', 'शीघ्र ही'), never mix Marathi/Kannada, and never say 'WhatsApp' or 'active listing'. "
+                "Use caller's name ONLY once after they share it and once at closing — NEVER on middle turns. "
+                "Natural examples: Name 'जी ज़रूर, आपका नाम?' | Area 'ओके [name], बेलगावी में किस area side देख रहे हैं?' | "
+                "Budget 'ठीक है, budget क्या range में देख रहे हैं?' | Urgency 'ओके, कितना urgent चाहिए?' | "
+                "Close 'ठीक है [name], हमारी team थोड़ी देर में call back करके matching options और site visit details share कर देगी. Take care.' "
+                "Ask STRICTLY ONE question per turn (under 18 words). Never invent price ranges or quote fees."
             )
-        if time_cue:
-            instructions += "\n" + time_cue
-        if cue:
-            instructions += "\n" + cue
+        elif effective_lang == "en":
+            instructions += (
+                "\nCRITICAL: Reply in warm, natural, concise Indian English ONLY (never stiff phrases like 'I have noted your details' or 'WhatsApp'/'active listing'). "
+                "Use crisp acks ('Okay', 'Got it', 'Sure') and use caller's name ONLY once after they share it and once at closing — NEVER on middle turns. "
+                "Natural examples: Name 'Sure, I can help with that. May I have your name?' | "
+                "Close 'Alright [name], our team will call you back shortly with matching options and site visit details. Take care.' "
+                "Ask STRICTLY ONE question per turn (under 18 words). Never invent price ranges or quote fees."
+            )
         if self.instructions != instructions:
             await self.update_instructions(instructions)
         # LiveKit snapshots the current turn before invoking this hook.
@@ -505,6 +519,18 @@ class Ananya(Agent):
             if item.type == "message" and item.role == "system":
                 item.content = [instructions]
                 break
+        dynamic_notes: list[str] = []
+        if target and self.locked and target != self.locked:
+            dynamic_notes.append(
+                f"LANGUAGE SWITCHED FROM {NAMES[self.locked].upper()} TO {NAMES[target].upper()}: "
+                f"Ignore the language of earlier turns. Every single word from now on MUST be in {NAMES[target]} ONLY."
+            )
+        if time_cue:
+            dynamic_notes.append(time_cue)
+        if cue:
+            dynamic_notes.append(cue)
+        if dynamic_notes and hasattr(turn_ctx, "add_message"):
+            turn_ctx.add_message(role="system", content=" ".join(dynamic_notes))
         if target and self.locked != target and self.voice is not None:
             if isinstance(self.voice, elevenlabs.TTS):
                 self.voice.update_options(language=target)
@@ -542,7 +568,16 @@ async def office_bed():
 @server.rtc_session(agent_name=config.AGENT)
 async def entry(ctx: JobContext):
     await ctx.connect()
-    await ctx.wait_for_participant()
+    participant = await ctx.wait_for_participant()
+    caller_phone: str | None = None
+    raw_meta = getattr(participant, "metadata", None) if participant is not None else None
+    if isinstance(raw_meta, str) and raw_meta.strip():
+        try:
+            meta_obj = json.loads(raw_meta)
+            if isinstance(meta_obj, dict) and meta_obj.get("caller_phone"):
+                caller_phone = str(meta_obj["caller_phone"]).strip()
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).debug("Ignored malformed participant metadata: %s", exc)
     pg_repo, runtime_cfg = await asyncio.to_thread(_runtime_from_db)
     voice_model = runtime_cfg.voice_model if runtime_cfg else V.model
     voice_speaker = runtime_cfg.voice_speaker if runtime_cfg else V.speaker
@@ -716,12 +751,22 @@ async def entry(ctx: JobContext):
         else:
             outcome = "none"
         task_id, handler_id = saved_task_info[-1] if saved_task_info else (None, None)
+        primary_lang = assistant.locked or assistant.detected or fallback_lang
+        extracted_details: dict | None = None
+        try:
+            extracted_details = await asyncio.to_thread(
+                extract_call_details, turns, primary_language=primary_lang
+            )
+        except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).warning(
+                "Failed to extract structured call details for room %s", room_name
+            )
         try:
             await asyncio.to_thread(
                 pg_repo.save_call_record,
                 room_name=room_name,
                 direction="inbound" if room_name.startswith("call-") else "browser_trial",
-                primary_language=assistant.locked or assistant.detected or fallback_lang,
+                primary_language=primary_lang,
                 started_at=started_at,
                 ended_at=datetime.now(UTC),
                 turns=turns,
@@ -732,6 +777,8 @@ async def entry(ctx: JobContext):
                 task_id=task_id,
                 handled_by_employee_id=handler_id,
                 recording=recording_payload,
+                caller_phone=caller_phone,
+                extracted=extracted_details or None,
             )
         except Exception:  # noqa: BLE001
             logging.getLogger(__name__).warning(
@@ -750,10 +797,10 @@ async def entry(ctx: JobContext):
             return
         lang = assistant.locked or assistant.detected or fallback_lang
         closing_map = {
-            "kn": "ನಮ್ಮ ಟೀಮ್ ನಿಮಗೆ ಕಾಲ್ ಬ್ಯಾಕ್ ಮಾಡಿ ಮುಂದೆ ಡೀಟೇಲ್ಸ್ ಶೇರ್ ಮಾಡ್ತಾರೆ, ಫೋನ್ ಮಾಡಿದ್ದಕ್ಕೆ ಥ್ಯಾಂಕ್ಸ್, ನಮಸ್ಕಾರ.",
-            "hi": "हमारी टीम आपको थोड़ी देर में कॉल बैक करके सारी जानकारी देगी, कॉल करने के लिए धन्यवाद, नमस्कार।",
-            "mr": "आमची टीम तुम्हाला थोड्याच वेळात कॉल बॅक करून सर्व माहिती देईल, कॉल केल्याबद्दल धन्यवाद, नमस्कार.",
-            "en": "Our team will call you back shortly with the full details. Thank you for calling MyMane, Namaskara.",
+            "kn": "ನಮ್ಮ ಟೀಮ್ ನಿಮಗೆ ಸ್ವಲ್ಪ ಹೊತ್ತಲ್ಲೇ ಕಾಲ್ ಬ್ಯಾಕ್ ಮಾಡಿ ಮುಂದೆ ಡೀಟೇಲ್ಸ್ ಶೇರ್ ಮಾಡ್ತಾರೆ.",
+            "hi": "हमारी टीम आपको थोड़ी देर में कॉल बैक करके सारी जानकारी देगी।",
+            "mr": "आमची टीम तुम्हाला थोड्याच वेळात कॉल बॅक करून पुढची माहिती देईल.",
+            "en": "Our team will call you back shortly with the full details.",
         }
         try:
             await session.say(closing_map.get(lang, closing_map["kn"]))
@@ -780,6 +827,8 @@ async def entry(ctx: JobContext):
     @session.on("agent_state_changed")
     def agent_speaking(event):
         send(agentSpeaking=event.new_state == "speaking")
+        if event.old_state == "speaking" and event.new_state != "speaking":
+            assistant.last_agent_speech_end = time.monotonic()
         if (
             event.old_state == "speaking"
             and event.new_state != "speaking"
@@ -793,6 +842,8 @@ async def entry(ctx: JobContext):
     session.on("agent_state_changed")(idle.changed)
     session.on("close")(idle.close)
 
+    # Keep voicebot speaker isolation active on phone calls too so background office voices
+    # are rejected and only the primary caller triggers VAD/STT.
     mode = config.voice_isolator_mode()
     iso_mode: IsolatorMode = (
         "agent" if mode == "agent" else "voicebot" if mode == "voicebot" else "off"
