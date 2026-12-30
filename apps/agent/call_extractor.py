@@ -1,0 +1,161 @@
+"""Post-call structured English detail extraction for saved CallRecords."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+from typing import Any
+
+import httpx
+
+logger = logging.getLogger(__name__)
+
+_EXTRACTION_PROMPT = """You extract structured call details from a Belagavi real-estate phone call transcript (which may be in Kannada, Marathi, Hindi, English, or mixed Kanglish).
+Return ONLY a valid JSON object (no markdown, no explanation) with these exact keys:
+{
+  "caller_name": "Caller's full name if mentioned, else empty string",
+  "call_type": "One of: 'Buy or rent', 'Listing', 'Enquiry', 'Other'",
+  "wants_to": "Short action: 'Buy', 'Rent', 'Lease', 'PG', 'Sell', 'Rent out', 'Lease out', 'Information', or ''",
+  "intent": "One of: 'buy', 'rent', 'lease_seek', 'pg', 'sell', 'lease_offer', 'info', ''",
+  "property_type": "e.g. 'Agricultural land', '2 BHK flat', 'Plot', 'Independent house', 'Commercial shop', 'PG', or ''",
+  "details": "Size/specs e.g. '0.5 acre, 15-20 gunta', '2 BHK', '250 sq ft, main road', 'East facing', or ''",
+  "area": "Belagavi locality name in English e.g. 'Bhagya Nagar', 'Sadashiv Nagar', 'Shahapur', 'Tilakwadi', or ''",
+  "budget": "Human-readable budget e.g. '15-20 lakh', '₹15,000/month', '1 crore', or ''",
+  "budget_inr": null or integer rupees (e.g. 15000, 1500000, 10000000),
+  "bedrooms": null or integer (e.g. 2, 3),
+  "how_soon": "Urgency in English e.g. 'Immediately', '15 days', '1-2 months', 'Later', or ''",
+  "callback_needed": true or false,
+  "callback_reason": "Brief English reason if callback_needed is true e.g. 'waiting for matching options and site visit', else ''",
+  "request": "One crisp English sentence summarizing what the caller wants",
+  "summary": "1-2 concise English sentences summarizing the call and caller context"
+}
+Rules:
+- Fix obvious STT phonetic typos in Belagavi area names (e.g. 'ಭಾಜಿನಗರ' -> 'Bhagya Nagar', 'ಖರೆ ಬಜಾರ್' -> 'Khade Bazar').
+- Never invent details not present in the transcript; leave unknown fields as empty string or null."""
+
+_VALID_INTENTS = {"buy", "rent", "lease_seek", "pg", "sell", "lease_offer", "info", ""}
+_VALID_CALL_TYPES = {"Buy or rent", "Listing", "Enquiry", "Other"}
+
+
+def _clean_json_text(raw: str) -> str:
+    txt = raw.strip()
+    if txt.startswith("```"):
+        txt = re.sub(r"^```(?:json)?\s*", "", txt)
+        txt = re.sub(r"\s*```$", "", txt)
+    start = txt.find("{")
+    end = txt.rfind("}")
+    if start != -1 and end != -1 and end > start:
+        return txt[start : end + 1]
+    return txt
+
+
+def _normalize_extracted(data: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for key in (
+        "caller_name",
+        "wants_to",
+        "property_type",
+        "details",
+        "area",
+        "budget",
+        "how_soon",
+        "callback_reason",
+        "request",
+        "summary",
+    ):
+        val = data.get(key)
+        out[key] = str(val).strip()[:500] if val is not None else ""
+
+    ct = str(data.get("call_type") or "").strip()
+    out["call_type"] = ct if ct in _VALID_CALL_TYPES else "Enquiry"
+
+    intent = str(data.get("intent") or "").strip().lower()
+    out["intent"] = intent if intent in _VALID_INTENTS else ""
+
+    for int_key in ("budget_inr", "bedrooms"):
+        raw_num = data.get(int_key)
+        try:
+            num = int(raw_num) if raw_num is not None and str(raw_num).strip() != "" else None
+            out[int_key] = num if (num is not None and num > 0) else None
+        except (TypeError, ValueError):
+            out[int_key] = None
+
+    cb = data.get("callback_needed")
+    out["callback_needed"] = bool(cb) if isinstance(cb, bool) else str(cb).lower() == "true"
+    return out
+
+
+def extract_call_details(
+    turns: list[dict[str, Any]],
+    *,
+    primary_language: str = "kn",
+) -> dict[str, Any]:
+    """Run a fast post-call LLM extraction to produce structured English call details."""
+    if not turns or not any(t.get("speaker") == "caller" for t in turns):
+        return {}
+
+    transcript_lines = [
+        f"{str(t.get('speaker', 'unknown')).upper()}: {str(t.get('text', '')).strip()}"
+        for t in turns
+        if str(t.get("text", "")).strip()
+    ]
+    if not transcript_lines:
+        return {}
+
+    sarvam_key = os.getenv("SARVAM_API_KEY", "").strip()
+    openai_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if sarvam_key:
+        url = "https://api.sarvam.ai/v2/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {sarvam_key}",
+            "api-subscription-key": sarvam_key,
+            "Content-Type": "application/json",
+        }
+        body: dict[str, Any] = {
+            "model": "sarvam-105b-conversations",
+            "max_tokens": 350,
+            "temperature": 0.1,
+            "messages": [
+                {"role": "system", "content": _EXTRACTION_PROMPT},
+                {
+                    "role": "user",
+                    "content": f"Primary language: {primary_language}\n\nTranscript:\n"
+                    + "\n".join(transcript_lines),
+                },
+            ],
+        }
+    elif openai_key:
+        url = "https://api.openai.com/v1/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {openai_key}",
+            "Content-Type": "application/json",
+        }
+        body = {
+            "model": "gpt-4o-mini",
+            "max_completion_tokens": 350,
+            "temperature": 0.1,
+            "messages": [
+                {"role": "system", "content": _EXTRACTION_PROMPT},
+                {
+                    "role": "user",
+                    "content": f"Primary language: {primary_language}\n\nTranscript:\n"
+                    + "\n".join(transcript_lines),
+                },
+            ],
+        }
+    else:
+        return {}
+
+    try:
+        resp = httpx.post(url, headers=headers, json=body, timeout=12.0)
+        resp.raise_for_status()
+        payload = resp.json()
+        content = payload["choices"][0]["message"]["content"] or ""
+        parsed = json.loads(_clean_json_text(content))
+        if isinstance(parsed, dict):
+            return _normalize_extracted(parsed)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Post-call structured extraction failed: %s", exc)
+    return {}

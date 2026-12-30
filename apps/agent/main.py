@@ -46,6 +46,7 @@ from apps.agent.behavior import (
     quiet_tool_turn,
     repair_cue,
 )
+from apps.agent.call_extractor import extract_call_details
 from apps.agent.isolator import IsolatorMode, IsolatorStatus, create_isolator
 from apps.agent.language import NAMES, resolve_language
 from apps.agent.pg_inventory import PostgresInventory, RuntimeAgentConfig
@@ -551,7 +552,16 @@ async def office_bed():
 @server.rtc_session(agent_name=config.AGENT)
 async def entry(ctx: JobContext):
     await ctx.connect()
-    await ctx.wait_for_participant()
+    participant = await ctx.wait_for_participant()
+    caller_phone: str | None = None
+    raw_meta = getattr(participant, "metadata", None) if participant is not None else None
+    if isinstance(raw_meta, str) and raw_meta.strip():
+        try:
+            meta_obj = json.loads(raw_meta)
+            if isinstance(meta_obj, dict) and meta_obj.get("caller_phone"):
+                caller_phone = str(meta_obj["caller_phone"]).strip()
+        except Exception:  # noqa: BLE001
+            pass
     pg_repo, runtime_cfg = await asyncio.to_thread(_runtime_from_db)
     voice_model = runtime_cfg.voice_model if runtime_cfg else V.model
     voice_speaker = runtime_cfg.voice_speaker if runtime_cfg else V.speaker
@@ -725,12 +735,22 @@ async def entry(ctx: JobContext):
         else:
             outcome = "none"
         task_id, handler_id = saved_task_info[-1] if saved_task_info else (None, None)
+        primary_lang = assistant.locked or assistant.detected or fallback_lang
+        extracted_details: dict | None = None
+        try:
+            extracted_details = await asyncio.to_thread(
+                extract_call_details, turns, primary_language=primary_lang
+            )
+        except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).warning(
+                "Failed to extract structured call details for room %s", room_name
+            )
         try:
             await asyncio.to_thread(
                 pg_repo.save_call_record,
                 room_name=room_name,
                 direction="inbound" if room_name.startswith("call-") else "browser_trial",
-                primary_language=assistant.locked or assistant.detected or fallback_lang,
+                primary_language=primary_lang,
                 started_at=started_at,
                 ended_at=datetime.now(UTC),
                 turns=turns,
@@ -741,6 +761,8 @@ async def entry(ctx: JobContext):
                 task_id=task_id,
                 handled_by_employee_id=handler_id,
                 recording=recording_payload,
+                caller_phone=caller_phone,
+                extracted=extracted_details or None,
             )
         except Exception:  # noqa: BLE001
             logging.getLogger(__name__).warning(

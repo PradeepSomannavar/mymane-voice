@@ -163,6 +163,9 @@ def _recording_view(rec: RecordingAsset | None, now: datetime) -> dict[str, Any]
 
 def _call_summary_view(call: CallRecord, now: datetime) -> dict[str, Any]:
     turns = json.loads(call.turns_json)
+    usage_data = json.loads(call.usage_json) if call.usage_json else {}
+    extracted = usage_data.get("extracted") if isinstance(usage_data, dict) else None
+    caller_phone = usage_data.get("caller_phone") if isinstance(usage_data, dict) else None
     return {
         "id": call.id,
         "roomName": call.room_name,
@@ -180,6 +183,8 @@ def _call_summary_view(call: CallRecord, now: datetime) -> dict[str, Any]:
         "leadId": call.lead_id,
         "taskId": call.task_id,
         "handledByEmployeeId": call.handled_by_employee_id,
+        "callerPhone": caller_phone,
+        "extracted": extracted if isinstance(extracted, dict) else None,
         "recording": _recording_view(call.recording, now),
     }
 

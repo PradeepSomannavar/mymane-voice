@@ -95,6 +95,7 @@ def _build_livekit_token(room_name: str, caller_label: str) -> str:
     return (
         api.AccessToken()
         .with_identity(identity)
+        .with_metadata(json.dumps({"caller_phone": caller_label}))
         .with_ttl(timedelta(minutes=20))
         .with_grants(
             api.VideoGrants(
