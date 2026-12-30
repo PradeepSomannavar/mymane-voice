@@ -32,8 +32,9 @@ Return ONLY a valid JSON object (no markdown, no explanation) with these exact k
   "summary": "1-2 concise English sentences summarizing the call and caller context"
 }
 Rules:
-- Fix obvious STT phonetic typos in Belagavi area names (e.g. 'ಭಾಜಿನಗರ' -> 'Bhagya Nagar', 'ಖರೆ ಬಜಾರ್' -> 'Khade Bazar').
-- Never invent details not present in the transcript; leave unknown fields as empty string or null."""
+- This transcript comes from noisy Indian mobile phone ASR across Kannada, Marathi, Hindi, and English. Use phonetic reasoning and Belagavi real-estate domain knowledge to recover the caller's intended meaning for ANY misheard locality, property type, unit (BHK, gunta, acre, sq ft), or budget amount.
+- NEVER copy nonsensical or garbled ASR artifacts verbatim into details, request, or summary — either normalize them to the clear intended real-estate term or omit unintelligible noise.
+- Never invent facts not supported by the conversation; leave truly unknown fields as empty string or null."""
 
 _VALID_INTENTS = {"buy", "rent", "lease_seek", "pg", "sell", "lease_offer", "info", ""}
 _VALID_CALL_TYPES = {"Buy or rent", "Listing", "Enquiry", "Other"}
