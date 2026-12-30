@@ -1587,7 +1587,7 @@ dialog::backdrop {
 }
 
 .metric-bar-track {
-  height: 7px;
+  height: 9px;
   border-radius: 999px;
   background: var(--soft);
   overflow: hidden;

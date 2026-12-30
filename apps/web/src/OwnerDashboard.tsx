@@ -168,25 +168,30 @@ function classifyRentBudget(inr: number | null | undefined): string {
 function BarRows({
   rows,
   emptyText = "No data in this window yet.",
+  showZeros = false,
 }: {
   rows: [string, number][];
   emptyText?: string;
+  showZeros?: boolean;
 }) {
-  const nonZero = rows.filter(([, count]) => count > 0);
-  if (nonZero.length === 0) {
+  const visible = showZeros ? rows : rows.filter(([, count]) => count > 0);
+  if (visible.length === 0) {
     return <p className="metric-empty">{emptyText}</p>;
   }
-  const max = Math.max(1, ...nonZero.map(([, count]) => count));
+  const max = Math.max(1, ...visible.map(([, count]) => count));
   return (
     <div className="metric-bars">
-      {nonZero.map(([label, count]) => (
+      {visible.map(([label, count]) => (
         <div key={label} className="metric-bar-row">
           <span className="metric-bar-label">{label}</span>
           <div className="metric-bar-track">
             <div
               className="metric-bar-fill"
               style={{
-                width: `${Math.max(8, Math.round((count / max) * 100))}%`,
+                width:
+                  count > 0
+                    ? `${Math.max(8, Math.round((count / max) * 100))}%`
+                    : "0%",
               }}
             />
           </div>
@@ -204,7 +209,7 @@ export function OwnerDashboard({
   onOpenSignIn,
 }: Props) {
   const [calls, setCalls] = useState<CallRow[]>([]);
-  const [range, setRange] = useState<RangeKey>("today");
+  const [range, setRange] = useState<RangeKey>("7d");
   const [budgetTab, setBudgetTab] = useState<BudgetTab>("buy");
   const [loading, setLoading] = useState(false);
 
@@ -558,7 +563,8 @@ export function OwnerDashboard({
                 <Clock3 />
               </div>
               <BarRows
-                rows={stats.seekers > 0 ? stats.urgencyRows : []}
+                rows={stats.urgencyRows}
+                showZeros
                 emptyText="No urgency timelines recorded yet."
               />
             </section>
