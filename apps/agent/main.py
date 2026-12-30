@@ -107,51 +107,20 @@ ELEVENLABS_KEYTERMS = [
     "MyMane",
 ]
 
-# Sarvam saaras:v4 accepts up to 50 keyterms; include Kannada script for top
-# Belagavi localities so STT doesn't mishear e.g. 'ಭಾಗ್ಯ ನಗರ' as 'ಭಾಜಿನಗರ'.
+# Keep keyterms short and Latin-script only: long Kannada-script lists cause
+# saaras:v4 (language="unknown") to hallucinate the entire keyterm list on soft Marathi/Hindi turns.
 SARVAM_KEYTERMS = [
-    "ಭಾಗ್ಯ ನಗರ",
-    "ಟಿಳಕವಾಡಿ",
-    "ಸದಾಶಿವ ನಗರ",
-    "ಹನುಮಾನ್ ನಗರ",
-    "ಹಿಂದವಾಡಿ",
-    "ಶಹಾಪುರ",
-    "ಖಡೇ ಬಜಾರ್",
-    "ಅನಗೋಳ",
-    "ವಡಗಾಂವ",
-    "ಉದ್ಯಮಬಾಗ",
-    "ಕಣಬರ್ಗಿ",
-    "ಮಹಾಂತೇಶ್ ನಗರ",
-    "ನೆಹರು ನಗರ",
-    "ರಾಣಿ ಚೆನ್ನಮ್ಮ ನಗರ",
-    "ಪಾರ್ವತಿ ನಗರ",
-    "ಮಾಳಮಾರುತಿ",
-    "ಜಾಧವ್ ನಗರ",
-    "ಶಾಹು ನಗರ",
-    "ಖಾಸ್‌ಬಾಗ್",
-    "ಗೋವೇವ್ಸ್",
-    "ಗಣೇಶಪುರ",
-    "ಪೀರನವಾಡಿ",
-    "ಮಚ್ಛೆ",
-    "ಬೆಳಗಾವಿ",
+    "Belagavi",
     "Bhagya Nagar",
     "Tilakwadi",
     "Sadashiv Nagar",
     "Hanuman Nagar",
     "Hindwadi",
     "Shahapur",
-    "Khade Bazar",
     "Angol",
     "Vadgaon",
     "Udyambag",
-    "Kanabargi",
-    "Mahantesh Nagar",
-    "Nehru Nagar",
-    "Malmaruti",
-    "Camp",
-    "RPD Cross",
     "BHK",
-    "PG",
     "MyMane",
 ]
 
@@ -793,6 +762,14 @@ async def entry(ctx: JobContext):
         if max_call_seconds <= 15:
             return
         await asyncio.sleep(max_call_seconds - 10)
+        # If Dhvani is already finishing her closing line, wait briefly so we don't talk over her
+        # or speak a duplicate closing message right after end_call('completed').
+        for _ in range(20):
+            if hangup_task is not None:
+                return
+            if session.agent_state != "speaking":
+                break
+            await asyncio.sleep(0.25)
         if hangup_task is not None:
             return
         lang = assistant.locked or assistant.detected or fallback_lang

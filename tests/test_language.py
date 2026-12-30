@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 from livekit.agents import llm
 
-from apps.agent.language import NAMES, requested
+from apps.agent.language import NAMES, requested, resolve_language
 from apps.agent.main import Ananya
 
 
@@ -16,6 +16,8 @@ from apps.agent.main import Ananya
         ("ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ", "kn"),
         ("हिंदी में बात कीजिए", "hi"),
         ("मराठीत बोला", "mr"),
+        ("मराठी बोलू शकतेस काय?", "mr"),
+        ("तुम्ही मराठी बोलू शकता काय?", "mr"),
         ("इंग्रजीत बोला", "en"),
         ("ಹಿಂದಿಯಲ್ಲಿ ಹೇಳಿ", "hi"),
         ("ಈಗ ಹಿಂದಿ, ಹಿಂದಿ, ಹಿಂದಿ ಒಳಗೆ ಮಾತಾಡಿ", "hi"),
@@ -29,6 +31,21 @@ from apps.agent.main import Ananya
 )
 def test_requests(phrase, code):
     assert requested(phrase) == code
+
+
+def test_indian_language_lock_ignores_stt_script_slip():
+    # Once locked to Marathi, a stray Kannada-script STT slip must not flip back to Kannada.
+    lang, explicit = resolve_language(
+        "ನನ್ನ ಹೆಸರು ಅದ್ರುಶ್.", locked="mr", explicit_lock=False, detected="kn"
+    )
+    assert lang == "mr"
+    assert explicit is False
+    # Accidental English lock still recovers to native script.
+    lang2, explicit2 = resolve_language(
+        "ನನಗೆ ಫ್ಲಾಟ್ ಬೇಕು", locked="en", explicit_lock=False, detected="kn"
+    )
+    assert lang2 == "kn"
+    assert explicit2 is False
 
 
 def test_every_language_pair():

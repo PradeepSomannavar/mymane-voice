@@ -22,7 +22,7 @@ COMMAND = (
     r"में|मे|मध्ये|ात|त|तून|mein|me|madhe)? ?"
     r"(?:ಮಾತಾಡಿ|ಮಾತನಾಡಿ|ಹೇಳಿ|ಮಾತನಾಡುತ್ತೀರಾ|ಮಾತಾಡ್ತೀರಾ|ಮಾತಾಡ್ತೀರಿ|ಮಾತಾಡಬಹುದಾ|ಬರುತ್ತಾ|ಬರುತ್ತೆ|matadi|mathadi|heli|"
     r"बोलो|बोलिए|बोलिये|बात कीजिये|बात करें|बात करो|बात कीजिए|बात करिए|बोल सकते हैं|बात कर सकते हैं|"
-    r"बोला|सांगा|बोलाल का|बोलू शकता का|येतं का|येते का|bolo|boliye|bola|sanga))"
+    r"बोला|सांगा|बोलाल का|बोलू शकता का|बोलू शकता काय|बोलू शकतेस का|बोलू शकतेस काय|बोलू शकशील का|बोलता येते का|येतं का|येते का|येतं काय|bolo|boliye|bola|sanga))"
 )
 NEGATION_OR_THIRD_PARTY = re.compile(
     r"\b(?:don't|dont|do not|never|owner|broker|landlord|tenant|friend|son|daughter)\b|ಬೇಡ|मत|नको"
@@ -69,12 +69,10 @@ def resolve_language(
     native = script_language(text, detected)
     if locked is None:
         return native or detected, False
-    if (
-        not explicit_lock
-        and native
-        and native != locked
-        and (locked == "en" or len(KN_WORDS.findall(text)) + len(DEV_WORDS.findall(text)) >= 3)
-    ):
+    # Only auto-recover if locked accidentally to English (e.g. background English chatter).
+    # Once locked to an Indian language (kn/mr/hi), never flip to another Indian language
+    # on an STT script slip — require an explicit language request instead.
+    if not explicit_lock and locked == "en" and native:
         return native, False
     return locked, explicit_lock
 
