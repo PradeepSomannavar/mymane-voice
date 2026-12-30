@@ -175,7 +175,6 @@ def make_stt():
     return sarvam.STT(
         language="unknown",
         mode="codemix",
-        input_audio_codec="pcm_s16le",
         keyterms=SARVAM_KEYTERMS,
         flush_signal=True,
     )
