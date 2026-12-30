@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, Globe, MapPin, RefreshCw } from "lucide-react";
+import {
+  ArrowUpRight,
+  Clock3,
+  Globe,
+  IndianRupee,
+  MapPin,
+  PhoneCall,
+  PhoneIncoming,
+  RefreshCw,
+  TrendingUp,
+  Users,
+} from "lucide-react";
 import type { AuthSession } from "./auth";
 
 export type SystemStatus = {
@@ -53,6 +64,7 @@ type Props = {
 };
 
 type RangeKey = "today" | "7d" | "30d" | "90d" | "all";
+type BudgetTab = "buy" | "rent";
 
 const LANG_META: Record<string, { label: string; color: string }> = {
   kn: { label: "Kannada", color: "#2563eb" },
@@ -60,6 +72,13 @@ const LANG_META: Record<string, { label: string; color: string }> = {
   hi: { label: "Hindi", color: "#059669" },
   en: { label: "English", color: "#7c3aed" },
 };
+
+function fmtInrShort(val: number | null | undefined): string {
+  if (!val) return "—";
+  if (val >= 10_000_000) return `₹${(val / 10_000_000).toFixed(2)} Cr`;
+  if (val >= 100_000) return `₹${(val / 100_000).toFixed(1)} L`;
+  return `₹${val.toLocaleString("en-IN")}`;
+}
 
 function fmtDuration(sec: number): string {
   if (!sec || sec < 1) return "0s";
@@ -111,18 +130,21 @@ function classifyPropertyType(raw: string | undefined): string {
     s.includes("house") ||
     s.includes("villa") ||
     s.includes("home")
-  )
+  ) {
     return "Independent house";
+  }
   if (s.includes("agricult") || s.includes("farm")) return "Agricultural land";
-  if (s.includes("plot") || s.includes("site") || s.includes("land"))
+  if (s.includes("plot") || s.includes("site") || s.includes("land")) {
     return "Plot";
+  }
   if (
     s.includes("shop") ||
     s.includes("commercial") ||
     s.includes("office") ||
     s.includes("godown")
-  )
-    return "Shop";
+  ) {
+    return "Commercial / Shop";
+  }
   if (s.includes("pg") || s.includes("hostel")) return "PG";
   return raw!.trim();
 }
@@ -143,9 +165,9 @@ function classifyRentBudget(inr: number | null | undefined): string {
   return "₹35k+";
 }
 
-function MetricBars({
+function BarRows({
   rows,
-  emptyText = "Nothing recorded yet.",
+  emptyText = "No data in this window yet.",
 }: {
   rows: [string, number][];
   emptyText?: string;
@@ -183,6 +205,7 @@ export function OwnerDashboard({
 }: Props) {
   const [calls, setCalls] = useState<CallRow[]>([]);
   const [range, setRange] = useState<RangeKey>("today");
+  const [budgetTab, setBudgetTab] = useState<BudgetTab>("buy");
   const [loading, setLoading] = useState(false);
 
   const loadCalls = useCallback(async () => {
@@ -221,12 +244,16 @@ export function OwnerDashboard({
 
   const stats = useMemo(() => {
     let conversations = 0;
-    let seekers = 0;
-    let owners = 0;
+    let buyCount = 0;
+    let rentCount = 0;
+    let ownerCount = 0;
+    let socialCount = 0;
     let callbacks = 0;
     let totalDuration = 0;
     let totalCost = 0;
 
+    const buyBudgets: number[] = [];
+    const rentBudgets: number[] = [];
     const buyBuckets: Record<string, number> = {
       "Under ₹30L": 0,
       "₹30L – ₹60L": 0,
@@ -252,9 +279,6 @@ export function OwnerDashboard({
     const areaCounts: Record<string, number> = {};
     const langCounts: Record<string, number> = { kn: 0, mr: 0, hi: 0, en: 0 };
 
-    let buyCalls = 0;
-    let rentCalls = 0;
-
     for (const c of rangedCalls) {
       totalDuration += c.durationSeconds || 0;
       totalCost += c.estimatedCostInr || 0;
@@ -273,9 +297,17 @@ export function OwnerDashboard({
         (c.transferOutcome && c.transferOutcome !== "none");
       if (needsCb) callbacks += 1;
 
+      const detailsText =
+        `${ex?.details || ""} ${ex?.summary || ""}`.toLowerCase();
+      if (
+        detailsText.includes("instagram") ||
+        detailsText.includes("website")
+      ) {
+        socialCount += 1;
+      }
+
       const intent = (ex?.intent || "").toLowerCase();
       const wants = (ex?.wants_to || "").toLowerCase();
-
       const isBuy = intent === "buy" || wants === "buy";
       const isRent =
         intent === "rent" ||
@@ -291,22 +323,24 @@ export function OwnerDashboard({
         wants === "rent out" ||
         wants === "lease out";
 
-      if (isBuy || isRent) {
-        seekers += 1;
-        if (isBuy) {
-          buyCalls += 1;
-          buyBuckets[classifyBuyBudget(ex?.budget_inr)] += 1;
-        } else {
-          rentCalls += 1;
-          rentBuckets[classifyRentBudget(ex?.budget_inr)] += 1;
-        }
+      if (isBuy) {
+        buyCount += 1;
+        if (ex?.budget_inr) buyBudgets.push(ex.budget_inr);
+        buyBuckets[classifyBuyBudget(ex?.budget_inr)] += 1;
         urgencyBuckets[classifyUrgency(ex?.how_soon)] += 1;
-        const pt = classifyPropertyType(ex?.property_type);
-        propCounts[pt] = (propCounts[pt] || 0) + 1;
+      } else if (isRent) {
+        rentCount += 1;
+        if (ex?.budget_inr) rentBudgets.push(ex.budget_inr);
+        rentBuckets[classifyRentBudget(ex?.budget_inr)] += 1;
+        urgencyBuckets[classifyUrgency(ex?.how_soon)] += 1;
       } else if (isOwner) {
-        owners += 1;
+        ownerCount += 1;
       }
 
+      if (ex?.property_type) {
+        const pt = classifyPropertyType(ex.property_type);
+        propCounts[pt] = (propCounts[pt] || 0) + 1;
+      }
       if (ex?.area) {
         for (const rawPart of ex.area.split(/[,/]/)) {
           const area = rawPart.trim();
@@ -318,14 +352,13 @@ export function OwnerDashboard({
     }
 
     const total = rangedCalls.length;
+    const seekers = buyCount + rentCount;
     const hungUpEarly = Math.max(0, total - conversations);
+    const completionPct = total ? Math.round((conversations / total) * 100) : 0;
 
-    const propRows = Object.entries(propCounts).sort((a, b) => {
-      if (a[0] === "Not stated") return 1;
-      if (b[0] === "Not stated") return -1;
-      return b[1] - a[1];
-    });
-
+    const propRows = Object.entries(propCounts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6);
     const topAreas = Object.entries(areaCounts)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 6);
@@ -334,14 +367,22 @@ export function OwnerDashboard({
       total,
       conversations,
       hungUpEarly,
+      completionPct,
       seekers,
-      owners,
+      buyCount,
+      rentCount,
+      ownerCount,
+      socialCount,
       callbacks,
-      buyCalls,
-      rentCalls,
       avgDuration: total ? totalDuration / total : 0,
       totalCost,
       avgCost: total ? totalCost / total : 0,
+      buyRange: buyBudgets.length
+        ? `${fmtInrShort(Math.min(...buyBudgets))} – ${fmtInrShort(Math.max(...buyBudgets))}`
+        : "—",
+      rentRange: rentBudgets.length
+        ? `${fmtInrShort(Math.min(...rentBudgets))} – ${fmtInrShort(Math.max(...rentBudgets))}`
+        : "—",
       buyRows: Object.entries(buyBuckets) as [string, number][],
       rentRows: Object.entries(rentBuckets) as [string, number][],
       urgencyRows: Object.entries(urgencyBuckets) as [string, number][],
@@ -355,8 +396,10 @@ export function OwnerDashboard({
     <div className="canvas-wide page">
       <div className="page-head">
         <div>
-          <h1>Dashboard</h1>
-          <p>Belagavi caller demand, budgets, urgency, and callback queue.</p>
+          <h1>Insights</h1>
+          <p>
+            Belagavi caller demand, property interest, urgency, and voice spend.
+          </p>
         </div>
         <div className="page-actions">
           {session && (
@@ -400,7 +443,7 @@ export function OwnerDashboard({
             className="btn btn-primary"
             onClick={session ? onOpenCalls : onOpenSignIn}
           >
-            {session ? "View Calls" : "Sign in"}
+            {session ? "Open Calls" : "Sign in"}
             <ArrowUpRight />
           </button>
         </div>
@@ -425,105 +468,150 @@ export function OwnerDashboard({
         </div>
       ) : (
         <>
-          {/* 5 Clean Executive KPI Cards */}
-          <div className="hero-kpi-wrap">
-            <div className="hero-kpi-grid">
-              <div className="hero-kpi">
-                <strong>{stats.total}</strong>
-                <span>calls answered</span>
+          {/* 4 High-Signal Executive KPIs */}
+          <div className="kpi-grid">
+            <div className="kpi-card">
+              <div className="kpi-top">
+                <span>Calls answered</span>
+                <PhoneIncoming />
               </div>
-              <div className="hero-kpi hero-kpi-highlight">
-                <strong>{stats.conversations}</strong>
-                <span>conversations</span>
-              </div>
-              <div className="hero-kpi">
-                <strong>{stats.seekers}</strong>
-                <span>looking for property</span>
-              </div>
-              <div className="hero-kpi">
-                <strong>{stats.owners}</strong>
-                <span>owners listing</span>
-              </div>
-              <button
-                type="button"
-                className="hero-kpi hero-kpi-btn"
-                onClick={onOpenCalls}
-              >
-                <strong>{stats.callbacks}</strong>
-                <span>callbacks requested</span>
-              </button>
+              <strong className="kpi-value">{stats.total}</strong>
+              <small>
+                {stats.conversations} full · {stats.hungUpEarly} early hang-up
+              </small>
             </div>
-            {stats.hungUpEarly > 0 && (
-              <p className="hero-kpi-note">
-                {stats.hungUpEarly}{" "}
-                {stats.hungUpEarly === 1 ? "caller" : "callers"} hung up before
-                saying what they needed.
-              </p>
-            )}
+
+            <button
+              type="button"
+              className="kpi-card kpi-clickable"
+              onClick={onOpenCalls}
+            >
+              <div className="kpi-top">
+                <span>Callbacks requested</span>
+                <PhoneCall />
+              </div>
+              <strong className="kpi-value">{stats.callbacks}</strong>
+              <small>
+                {stats.total
+                  ? `${Math.round((stats.callbacks / stats.total) * 100)}% of answered calls`
+                  : "No callbacks waiting"}
+              </small>
+            </button>
+
+            <div className="kpi-card">
+              <div className="kpi-top">
+                <span>Demand split</span>
+                <Users />
+              </div>
+              <strong className="kpi-value">
+                {stats.seekers} <span className="kpi-sep">/</span>{" "}
+                {stats.ownerCount}
+              </strong>
+              <small>
+                {stats.buyCount} buy · {stats.rentCount} rent ·{" "}
+                {stats.ownerCount} listing
+                {stats.socialCount > 0
+                  ? ` · ${stats.socialCount} reel/web`
+                  : ""}
+              </small>
+            </div>
+
+            <div className="kpi-card">
+              <div className="kpi-top">
+                <span>Voice spend</span>
+                <IndianRupee />
+              </div>
+              <strong className="kpi-value">
+                ₹{stats.totalCost.toFixed(2)}
+              </strong>
+              <small>
+                <Clock3 /> {fmtDuration(stats.avgDuration)} avg · ₹
+                {stats.avgCost.toFixed(2)}/call
+              </small>
+            </div>
           </div>
 
-          {/* Budgets and Urgency — 4-Column Analytics Grid */}
-          <section className="section-block">
-            <h2 className="section-title">Budgets and urgency</h2>
-            <div className="budget-grid">
-              <div className="panel-card">
-                <span className="eyebrow">BUYING · TOTAL BUDGET</span>
-                <MetricBars
-                  rows={stats.buyCalls > 0 ? stats.buyRows : []}
-                  emptyText="Nothing recorded yet."
-                />
-              </div>
-
-              <div className="panel-card">
-                <span className="eyebrow">RENTING · PER MONTH</span>
-                <MetricBars
-                  rows={stats.rentCalls > 0 ? stats.rentRows : []}
-                  emptyText="Nothing recorded yet."
-                />
-              </div>
-
-              <div className="panel-card">
-                <span className="eyebrow">HOW SOON THEY NEED IT</span>
-                <MetricBars
-                  rows={stats.seekers > 0 ? stats.urgencyRows : []}
-                  emptyText="Nothing recorded yet."
-                />
-              </div>
-
-              <div className="panel-card">
-                <span className="eyebrow">PROPERTY TYPE WANTED</span>
-                <MetricBars
-                  rows={stats.propRows}
-                  emptyText="Nothing recorded yet."
-                />
-              </div>
-            </div>
-          </section>
-
-          {/* Bottom 2-Column Belagavi Areas & Languages/Spend */}
+          {/* Row 2: Property Mix & Urgency */}
           <div className="analytics-grid">
             <section className="panel-card">
               <div className="panel-head">
                 <div>
-                  <span className="eyebrow">TOP BELAGAVI AREAS</span>
-                  <small>Most requested localities</small>
+                  <h3>Property types requested</h3>
+                  <small>
+                    Residential, plots, farmland, and commercial mix
+                  </small>
                 </div>
-                <MapPin />
+                <TrendingUp />
               </div>
-              <MetricBars
-                rows={stats.topAreas}
-                emptyText="No areas recorded yet."
+              <BarRows
+                rows={stats.propRows}
+                emptyText="No property types recorded yet."
               />
             </section>
 
             <section className="panel-card">
               <div className="panel-head">
                 <div>
-                  <span className="eyebrow">LANGUAGES &amp; VOICE SPEND</span>
+                  <h3>Buyer &amp; tenant urgency</h3>
+                  <small>Prioritize hot callers who need property soon</small>
+                </div>
+                <Clock3 />
+              </div>
+              <BarRows
+                rows={stats.seekers > 0 ? stats.urgencyRows : []}
+                emptyText="No urgency timelines recorded yet."
+              />
+            </section>
+          </div>
+
+          {/* Row 3: Budget Intelligence & Top Belagavi Areas */}
+          <div className="analytics-grid">
+            <section className="panel-card">
+              <div className="panel-head">
+                <div>
+                  <h3>Budget distribution</h3>
                   <small>
-                    {fmtDuration(stats.avgDuration)} avg call · ₹
-                    {stats.totalCost.toFixed(2)} total (₹
-                    {stats.avgCost.toFixed(2)}/call)
+                    Range:{" "}
+                    {budgetTab === "buy" ? stats.buyRange : stats.rentRange}
+                  </small>
+                </div>
+                <div className="seg" role="tablist" aria-label="Budget type">
+                  <button
+                    type="button"
+                    className={budgetTab === "buy" ? "chosen" : ""}
+                    onClick={() => setBudgetTab("buy")}
+                  >
+                    Buying ({stats.buyCount})
+                  </button>
+                  <button
+                    type="button"
+                    className={budgetTab === "rent" ? "chosen" : ""}
+                    onClick={() => setBudgetTab("rent")}
+                  >
+                    Renting ({stats.rentCount})
+                  </button>
+                </div>
+              </div>
+              <BarRows
+                rows={
+                  budgetTab === "buy"
+                    ? stats.buyCount > 0
+                      ? stats.buyRows
+                      : []
+                    : stats.rentCount > 0
+                      ? stats.rentRows
+                      : []
+                }
+                emptyText={`No ${budgetTab === "buy" ? "buying" : "renting"} budgets recorded yet.`}
+              />
+            </section>
+
+            <section className="panel-card">
+              <div className="panel-head">
+                <div>
+                  <h3>Top Belagavi areas &amp; languages</h3>
+                  <small>
+                    {stats.completionPct}% conversation completion rate
                   </small>
                 </div>
                 <Globe />
@@ -568,6 +656,25 @@ export function OwnerDashboard({
                     </div>
                   );
                 })}
+              </div>
+
+              <div className="area-section">
+                <div className="area-title">
+                  <MapPin />
+                  <span>Top requested localities</span>
+                </div>
+                {stats.topAreas.length ? (
+                  <div className="area-chips">
+                    {stats.topAreas.map(([area, count]) => (
+                      <span key={area} className="area-chip">
+                        {area}
+                        <b>{count}</b>
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <small>No localities recorded yet.</small>
+                )}
               </div>
             </section>
           </div>
