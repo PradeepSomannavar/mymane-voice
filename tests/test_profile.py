@@ -81,7 +81,7 @@ def test_cues_and_consistent_chaitra_voice():
     t = PROFILE.timing
     v = PROFILE.voice
     assert v.calm == v.precise == v.pace == v.brisk == 1.05
-    assert v.temperature == 0.65
+    assert v.temperature == 0.2
     assert b.endpoint("yes") == t.quick
     assert b.endpoint("a flat in...") == t.incomplete
     assert b.endpoint("um...") == t.hesitation

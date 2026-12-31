@@ -72,7 +72,7 @@ def test_dispatch_and_metrics(monkeypatch):
         max_chunk_length=150,
         pitch=0.0,
         loudness=1.0,
-        temperature=0.65,
+        temperature=0.2,
         target_language_code="kn-IN",
     )
     assert session.start.call_args.kwargs["record"] is False

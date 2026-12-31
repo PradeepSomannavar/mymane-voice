@@ -15,7 +15,7 @@
     "brisk": 1.05,
     "precise": 1.05,
     "pitch": 0,
-    "temperature": 0.65
+    "temperature": 0.2
   },
   "timing": {
     "quick": 0.25,
