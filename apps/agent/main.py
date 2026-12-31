@@ -735,7 +735,9 @@ async def entry(ctx: JobContext):
                     await asyncio.wait_for(speech.wait_for_playout(), timeout=12.0)
                 except Exception as exc:  # noqa: BLE001
                     logging.getLogger(__name__).debug("Playout wait ended early: %s", exc)
-            await asyncio.sleep(1.0)
+            # Wait 2.2s after LiveKit playout finishes so Plivo's outbound jitter buffer
+            # delivers the final words ("Have a nice day.") to the caller's phone before hangup.
+            await asyncio.sleep(2.2)
             logging.getLogger(__name__).info(
                 "Ending call cleanly for room %s (reason=%s)", room_name, reason
             )
