@@ -212,8 +212,8 @@ def make_tts(
         pace=voice_pace,
         speech_sample_rate=16000,
         output_audio_codec="linear16",
-        min_buffer_size=50,
-        max_chunk_length=150,
+        min_buffer_size=180,
+        max_chunk_length=250,
         temperature=V.temperature,
         target_language_code=fallback_lang + "-IN",
     )
@@ -438,8 +438,8 @@ class Ananya(Agent):
 
     async def tts_node(self, text, model_settings):
         lang = self.locked or PROFILE.fallback_language
-        # Pre-buffer 400 ms of PCM audio before releasing the first frame so LiveKit/Plivo
-        # playout never starves between Sarvam's bursty WebSocket TTS chunks.
+        # Pre-buffer 120 ms of PCM audio before releasing the first frame to absorb
+        # sub-100 ms WebSocket burst jitter without adding noticeable turn latency.
         prebuf: list[rtc.AudioFrame] = []
         buffered_ms = 0.0
         flushed = False
@@ -450,7 +450,7 @@ class Ananya(Agent):
                 sr = int(getattr(frame, "sample_rate", 16000) or 16000)
                 spc = int(getattr(frame, "samples_per_channel", 0) or 0)
                 buffered_ms += (spc / sr) * 1000.0 if spc else 0.0
-                if buffered_ms >= 400.0:
+                if buffered_ms >= 120.0:
                     flushed = True
                     for item in prebuf:
                         if self.recorder is not None:
