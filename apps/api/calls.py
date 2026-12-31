@@ -356,7 +356,7 @@ def list_call_records(
     now: NowDep,
     transfer_outcome: TransferOutcome | None = None,
     language: LanguageCode | None = None,
-    limit: int = Query(default=50, ge=1, le=100),
+    limit: int = Query(default=50, ge=1, le=500),
 ) -> dict[str, Any]:
     _ = employee
     stmt = select(CallRecord).order_by(CallRecord.started_at.desc()).limit(limit)
