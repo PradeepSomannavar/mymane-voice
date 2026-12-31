@@ -874,10 +874,9 @@ async def entry(ctx: JobContext):
     session.on("agent_state_changed")(idle.changed)
     session.on("close")(idle.close)
 
-    # Plivo PSTN calls already pass through sub-ms WebRTC APM (noise_suppression + high_pass_filter)
-    # in plivo_stream.py; skip the wideband 16 kHz voicebot speaker-enrollment gate on narrowband PSTN
-    # so caller sentences never vanish during enrollment or low-band consonants.
-    mode = "off" if room_name.startswith("call-plivo-") else config.voice_isolator_mode()
+    # On Plivo phone calls, run primary-speaker isolation in 'agent' mode (no 10s voicebot
+    # decoy dead zone) on top of WebRTC APM so nearby background voices are rejected immediately.
+    mode = "agent" if room_name.startswith("call-plivo-") else config.voice_isolator_mode()
     iso_mode: IsolatorMode = (
         "agent" if mode == "agent" else "voicebot" if mode == "voicebot" else "off"
     )
