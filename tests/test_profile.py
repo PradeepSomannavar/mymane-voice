@@ -149,9 +149,11 @@ def test_breath_group_chunking_avoids_short_chops():
                 "kn",
             )
         ]
-        # Short opening stays merged into one continuous chunk rather than chopping mid-reply.
-        assert len(chunks) == 1
-        assert chunks[0] == spoken("ಹಲೋ, ತಿಳಕವಾಡಿಯಲ್ಲಿ ಒಂದು ಮನೆ ಇದೆ. ₹17,500. Sadashiv Nagar", "kn")
+        # Flushes cleanly at the sentence boundary without splitting currency or multi-word names.
+        assert len(chunks) == 2
+        assert "".join(chunks) == spoken(
+            "ಹಲೋ, ತಿಳಕವಾಡಿಯಲ್ಲಿ ಒಂದು ಮನೆ ಇದೆ. ₹17,500. Sadashiv Nagar", "kn"
+        )
 
     asyncio.run(run())
 

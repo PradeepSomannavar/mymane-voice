@@ -212,7 +212,7 @@ def make_tts(
         pace=voice_pace,
         speech_sample_rate=16000,
         output_audio_codec="linear16",
-        min_buffer_size=30,
+        min_buffer_size=50,
         max_chunk_length=150,
         temperature=V.temperature,
         target_language_code=fallback_lang + "-IN",
@@ -223,8 +223,8 @@ def make_session(voice):
     return AgentSession(
         turn_handling={
             "preemptive_generation": {"enabled": True},
-            # 0.45s endpointing + preemptive_generation: snappy realtime responses (~1.2s local, <1s VPS).
-            "endpointing": {"mode": "fixed", "min_delay": 0.45, "max_delay": 0.95},
+            # 0.35s endpointing + preemptive_generation: snappy realtime responses (~0.9-1.1s local, <0.8s VPS).
+            "endpointing": {"mode": "fixed", "min_delay": 0.35, "max_delay": 0.85},
             "interruption": {
                 "mode": "vad",
                 "enabled": True,
@@ -241,12 +241,12 @@ def make_session(voice):
         stt=make_stt(),
         tts=voice,
         # Telephony-tuned Silero VAD: high activation threshold ignores distant room voices,
-        # while 0.40s silence + wide hysteresis (0.45 deactivation, 0.35s prefix) stays snappy.
+        # while 0.35s silence + wide hysteresis (0.45 deactivation, 0.35s prefix) stays snappy.
         vad=silero.VAD.load(
             activation_threshold=0.72,
             deactivation_threshold=0.45,
             min_speech_duration=0.22,
-            min_silence_duration=0.40,
+            min_silence_duration=0.35,
             prefix_padding_duration=0.35,
         ),
         llm=model(),

@@ -68,7 +68,7 @@ def test_dispatch_and_metrics(monkeypatch):
         pace=1.05,
         speech_sample_rate=16000,
         output_audio_codec="linear16",
-        min_buffer_size=30,
+        min_buffer_size=50,
         max_chunk_length=150,
         pitch=0.0,
         loudness=1.0,

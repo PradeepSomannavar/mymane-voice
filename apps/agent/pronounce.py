@@ -453,21 +453,29 @@ TRAILING_INCOMPLETE = re.compile(r"(?:₹|\bINR\b|\bRs\.?|\d[,\d.]*)\s*$", re.IG
 
 async def speech_chunks(text, lang):
     pending = ""
-    prefixes = tuple(key.casefold().split()[0] for key in PROFILE.pronunciations if " " in key)
+    prefixes = tuple(key.casefold().split()[0] for key in PROFILE.pronunciations if " " in key) + (
+        "square",
+        "sq",
+        "sq.",
+    )
     async for chunk in text:
         pending += chunk
-        while (match := SENTENCE_END.search(pending)) and match.end() >= 35:
+        while (
+            (match := SENTENCE_END.search(pending))
+            and match.end() >= 12
+            and not TRAILING_INCOMPLETE.search(pending[: match.end()])
+        ):
             phrase, pending = pending[: match.end()], pending[match.end() :]
             yield spoken(phrase, lang)
         if (
-            len(pending) >= 48
-            and (cm := CLAUSE_END.search(pending, 28))
+            len(pending) >= 24
+            and (cm := CLAUSE_END.search(pending, 12))
             and not TRAILING_INCOMPLETE.search(pending[: cm.end()])
         ):
             phrase, pending = pending[: cm.end()], pending[cm.end() :]
             yield spoken(phrase, lang)
             continue
-        if len(pending) < 80 or TRAILING_INCOMPLETE.search(pending):
+        if len(pending) < 32 or TRAILING_INCOMPLETE.search(pending):
             continue
         # The last word may be an unfinished model token.
         first, sep, last = pending.rpartition(" ")
