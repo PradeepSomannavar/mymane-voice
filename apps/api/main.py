@@ -16,7 +16,7 @@ from apps.api.plivo_stream import router as plivo_stream_router
 from apps.api.telephony import router as telephony_router
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-_allowed_hosts = ["127.0.0.1", "localhost"]
+_allowed_hosts = ["127.0.0.1", "localhost", "api"]
 _public_host = urlsplit(os.getenv("MYMANE_PUBLIC_API_BASE_URL", "").strip()).hostname
 if _public_host and _public_host not in _allowed_hosts:
     _allowed_hosts.append(_public_host)

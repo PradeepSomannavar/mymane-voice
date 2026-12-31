@@ -1,0 +1,108 @@
+# Production Docker Compose stack for Hostinger India (Mumbai) VPS.
+# Usage:
+#   cp .env.prod.example .env
+#   # Fill in .env (MYMANE_DOMAIN, SARVAM_API_KEY, PLIVO_*, LIVEKIT_*, POSTGRES_PASSWORD)
+#   docker compose -f docker-compose.prod.yml up -d --build
+#   docker compose -f docker-compose.prod.yml exec api alembic -c packages/database/alembic.ini upgrade head
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mymane_voice}
+      POSTGRES_USER: ${POSTGRES_USER:-mymane}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - mymane_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mymane} -d ${POSTGRES_DB:-mymane_voice}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  livekit:
+    image: livekit/livekit-server:latest
+    restart: unless-stopped
+    command:
+      - --bind
+      - 0.0.0.0
+      - --port
+      - "7880"
+      - --keys
+      - "${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in .env}: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in .env}"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:7880/ >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-mymane}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-mymane_voice}
+      LIVEKIT_URL: ws://livekit:7880
+      MYMANE_PUBLIC_API_BASE_URL: https://${MYMANE_DOMAIN:?Set MYMANE_DOMAIN in .env}
+    volumes:
+      - mymane_recordings:/app/recordings
+    depends_on:
+      postgres:
+        condition: service_healthy
+      livekit:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5173/api/status >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["python", "-m", "apps.agent.main", "start"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-mymane}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-mymane_voice}
+      LIVEKIT_URL: ws://livekit:7880
+      MYMANE_AGENT_HOST: 0.0.0.0
+      MYMANE_VOICE_ISOLATOR_MODE: agent
+      MYMANE_IDLE_PROCESSES: ${MYMANE_IDLE_PROCESSES:-4}
+      MYMANE_JOB_EXECUTOR: ${MYMANE_JOB_EXECUTOR:-process}
+      OMP_NUM_THREADS: "1"
+    volumes:
+      - mymane_recordings:/app/recordings
+    depends_on:
+      postgres:
+        condition: service_healthy
+      livekit:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      MYMANE_DOMAIN: ${MYMANE_DOMAIN:?Set MYMANE_DOMAIN in .env}
+    volumes:
+      - ./infrastructure/docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  mymane_pgdata:
+  mymane_recordings:
+  caddy_data:
+  caddy_config:

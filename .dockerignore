@@ -1,0 +1,16 @@
+.git
+.venv
+.mypy_cache
+.pytest_cache
+.ruff_cache
+.local
+node_modules
+apps/web/node_modules
+apps/web/dist
+recordings
+__pycache__
+*.pyc
+.env
+.env.*
+!.env.example
+!.env.prod.example

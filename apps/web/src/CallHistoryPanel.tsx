@@ -211,6 +211,8 @@ export function CallHistoryPanel({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [manageAudio, setManageAudio] = useState(false);
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
 
   const isAdmin =
     session?.employee.role === "owner" || session?.employee.role === "manager";
@@ -220,7 +222,7 @@ export function CallHistoryPanel({
     setError("");
     setBusy(true);
     try {
-      const res = await fetch("/api/calls?limit=100", {
+      const res = await fetch("/api/calls?limit=300", {
         headers: { Authorization: `Bearer ${session.sessionToken}` },
       });
       const data = await res.json().catch(() => ({}));
@@ -293,26 +295,86 @@ export function CallHistoryPanel({
     }
   }
 
-  async function runExpirySweep() {
-    if (!session) return;
+  function selectAudioByPreset(
+    preset: "all" | "last30" | "older30" | "older60" | "none",
+  ) {
+    if (preset === "none") {
+      setCheckedIds(new Set());
+      return;
+    }
+    const nowMs = Date.now();
+    const dayMs = 86_400_000;
+    const next = new Set<string>();
+    for (const c of filteredCalls) {
+      if (!c.recording?.playable) continue;
+      const ageDays = (nowMs - new Date(c.startedAt).getTime()) / dayMs;
+      if (
+        preset === "all" ||
+        (preset === "last30" && ageDays <= 30) ||
+        (preset === "older30" && ageDays > 30) ||
+        (preset === "older60" && ageDays > 60)
+      ) {
+        next.add(c.id);
+      }
+    }
+    setCheckedIds(next);
+  }
+
+  function toggleChecked(callId: string) {
+    setCheckedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(callId)) next.delete(callId);
+      else next.add(callId);
+      return next;
+    });
+  }
+
+  const selectedAudioStats = useMemo(() => {
+    let count = 0;
+    let bytes = 0;
+    for (const c of calls) {
+      if (checkedIds.has(c.id) && c.recording?.playable) {
+        count += 1;
+        bytes += c.recording.sizeBytes || 0;
+      }
+    }
+    return { count, mb: (bytes / (1024 * 1024)).toFixed(1) };
+  }, [calls, checkedIds]);
+
+  async function deleteSelectedRecordings() {
+    if (!session || !selectedAudioStats.count) return;
+    const ok = window.confirm(
+      `Delete ${selectedAudioStats.count} audio recording(s) (${selectedAudioStats.mb} MB)? Transcripts, caller details, and Insights will be kept.`,
+    );
+    if (!ok) return;
     setError("");
     setMessage("");
     setBusy(true);
     try {
-      const res = await fetch("/api/recordings/expire", {
+      const res = await fetch("/api/recordings/delete", {
         method: "POST",
-        headers: { Authorization: `Bearer ${session.sessionToken}` },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.sessionToken}`,
+        },
+        body: JSON.stringify({ callIds: Array.from(checkedIds) }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.detail || `Expiry sweep failed (${res.status}).`);
+        throw new Error(
+          data.detail || `Failed to delete recordings (${res.status}).`,
+        );
       }
+      const freedMb = ((data.freedBytes || 0) / (1024 * 1024)).toFixed(1);
       setMessage(
-        `Retention sweep complete: purged ${data.purgedCount} expired recording(s).`,
+        `Deleted ${data.deletedCount} audio recording(s) (${freedMb} MB freed). Transcripts and caller details are kept.`,
       );
+      setCheckedIds(new Set());
       await loadCalls();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Expiry sweep failed.");
+      setError(
+        err instanceof Error ? err.message : "Failed to delete recordings.",
+      );
     } finally {
       setBusy(false);
     }
@@ -767,13 +829,16 @@ export function CallHistoryPanel({
           </button>
           {isAdmin && (
             <button
-              className="btn btn-ghost"
+              className={manageAudio ? "btn btn-primary" : "btn btn-ghost"}
               type="button"
               disabled={busy}
-              onClick={() => void runExpirySweep()}
+              onClick={() => {
+                setManageAudio((v) => !v);
+                setCheckedIds(new Set());
+              }}
             >
               <Trash2 />
-              Purge expired
+              {manageAudio ? "Done" : "Manage audio"}
             </button>
           )}
         </div>
@@ -781,6 +846,86 @@ export function CallHistoryPanel({
 
       {error && <div role="alert">{error}</div>}
       {message && <div className="alert-ok">{message}</div>}
+
+      {isAdmin && manageAudio && (
+        <div
+          className="card"
+          style={{
+            padding: "12px 16px",
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
+            <small style={{ color: "var(--muted)", marginRight: 4 }}>
+              Select audio:
+            </small>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => selectAudioByPreset("last30")}
+            >
+              Last 30 days
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => selectAudioByPreset("older30")}
+            >
+              Older than 30 days
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => selectAudioByPreset("older60")}
+            >
+              Older than 60 days
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => selectAudioByPreset("all")}
+            >
+              All with audio
+            </button>
+            {checkedIds.size > 0 && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => selectAudioByPreset("none")}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <small style={{ color: "var(--muted)" }}>
+              {selectedAudioStats.count
+                ? `${selectedAudioStats.count} selected (${selectedAudioStats.mb} MB)`
+                : "Transcripts & details stay saved"}
+            </small>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy || selectedAudioStats.count === 0}
+              onClick={() => void deleteSelectedRecordings()}
+            >
+              <Trash2 />
+              Delete audio
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="card">
         <div className="card-head">
@@ -809,6 +954,7 @@ export function CallHistoryPanel({
           <table className="data-table">
             <thead>
               <tr>
+                {isAdmin && manageAudio && <th style={{ width: 34 }} />}
                 <th>When (IST)</th>
                 <th>Caller</th>
                 <th>Wants to</th>
@@ -834,8 +980,23 @@ export function CallHistoryPanel({
                   <tr
                     key={c.id}
                     style={{ cursor: "pointer" }}
-                    onClick={() => void openCall(c.id)}
+                    onClick={() =>
+                      isAdmin && manageAudio
+                        ? c.recording?.playable && toggleChecked(c.id)
+                        : void openCall(c.id)
+                    }
                   >
+                    {isAdmin && manageAudio && (
+                      <td onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          disabled={!c.recording?.playable}
+                          checked={checkedIds.has(c.id)}
+                          onChange={() => toggleChecked(c.id)}
+                          aria-label={`Select recording for ${callerDisplay}`}
+                        />
+                      </td>
+                    )}
                     <td style={{ whiteSpace: "nowrap" }}>
                       {fmtDateIst(c.startedAt)}
                     </td>
@@ -909,7 +1070,7 @@ export function CallHistoryPanel({
               })}
               {!filteredCalls.length && (
                 <tr>
-                  <td colSpan={9}>
+                  <td colSpan={isAdmin && manageAudio ? 10 : 9}>
                     <div className="empty-state">
                       <MessageSquareText />
                       <h3>No calls match</h3>

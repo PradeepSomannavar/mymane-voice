@@ -533,6 +533,79 @@ def stream_call_recording(
     )
 
 
+class RecordingDeleteRequest(StrictModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, populate_by_name=True)
+
+    call_ids: list[str] = Field(default_factory=list, alias="callIds")
+    older_than_days: int | None = Field(default=None, ge=0, le=3650, alias="olderThanDays")
+    last_days: int | None = Field(default=None, ge=1, le=3650, alias="lastDays")
+
+
+@router.post("/api/recordings/delete")
+def delete_recordings(
+    body: RecordingDeleteRequest,
+    admin: AdminEmployee,
+    db: DbDep,
+    now: NowDep,
+) -> dict[str, Any]:
+    """Manually delete selected or date-filtered audio recordings while keeping transcripts & analytics."""
+    if not body.call_ids and body.older_than_days is None and body.last_days is None:
+        raise HTTPException(
+            400, "Specify callIds, olderThanDays, or lastDays to delete recordings."
+        )
+
+    stmt = (
+        select(RecordingAsset, CallRecord)
+        .join(CallRecord, RecordingAsset.call_id == CallRecord.id)
+        .where(RecordingAsset.deleted_at.is_(None))
+    )
+    if body.call_ids:
+        stmt = stmt.where(RecordingAsset.call_id.in_(body.call_ids))
+
+    rows = db.execute(stmt).all()
+    deleted_call_ids: list[str] = []
+    freed_bytes = 0
+    for rec, call in rows:
+        started = _as_utc(call.started_at)
+        if body.older_than_days is not None:
+            cutoff = now - timedelta(days=body.older_than_days)
+            if started > cutoff:
+                continue
+        if body.last_days is not None:
+            cutoff = now - timedelta(days=body.last_days)
+            if started < cutoff:
+                continue
+        file_path = _resolve_recording_file(rec.storage_key)
+        disk_bytes = 0
+        if file_path is not None:
+            try:
+                disk_bytes = file_path.stat().st_size
+            except OSError:
+                disk_bytes = 0
+            file_path.unlink(missing_ok=True)
+        freed_bytes += disk_bytes or int(rec.size_bytes or 0)
+        rec.deleted_at = now
+        rec.storage_key = ""
+        deleted_call_ids.append(rec.call_id)
+        _record_audit(
+            db,
+            "recording.manual_deleted",
+            actor_id=admin.id,
+            detail={
+                "callId": rec.call_id,
+                "recordingId": rec.id,
+                "freedBytes": disk_bytes or int(rec.size_bytes or 0),
+                "deletedAt": now.isoformat(),
+            },
+        )
+    db.commit()
+    return {
+        "deletedCount": len(deleted_call_ids),
+        "freedBytes": freed_bytes,
+        "deletedCallIds": deleted_call_ids,
+    }
+
+
 @router.post("/api/recordings/expire")
 def expire_recordings(
     admin: AdminEmployee,
