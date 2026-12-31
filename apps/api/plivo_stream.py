@@ -28,7 +28,7 @@ STREAM_SAMPLE_RATE = 16000
 STREAM_CHANNELS = 1
 FRAME_SAMPLES = 160  # 10 ms at 16 kHz (native WebRTC APM frame size)
 FRAME_BYTES = FRAME_SAMPLES * 2  # int16 mono = 320 bytes
-OUTBOUND_BATCH_BYTES = 640 * 2  # 40 ms chunks = 1280 bytes (4x fewer WS frames)
+OUTBOUND_BATCH_BYTES = 320 * 2  # 20 ms chunks = 640 bytes (native telephony cadence)
 STREAM_TOKEN_TTL_SECONDS = 120
 _SAFE_UUID = re.compile(r"[^A-Za-z0-9_-]+")
 
@@ -237,11 +237,11 @@ async def plivo_audio_stream(
 
     pcm_buf = bytearray()
     inbound_gain = float(os.getenv("MYMANE_PLIVO_INBOUND_GAIN", "1.0"))
-    # Sub-millisecond WebRTC APM: removes telecom hum and steady/room noise without
-    # speaker-enrollment gating (never clips foreground caller words or boosts distant voices).
+    # Lightweight high-pass filter only: removes DC offset and 50 Hz telecom hum without
+    # double-denoising or distorting soft consonants before the agent-mode ONNX isolator.
     apm = rtc.AudioProcessingModule(
         echo_cancellation=False,
-        noise_suppression=True,
+        noise_suppression=False,
         high_pass_filter=True,
         auto_gain_control=False,
     )

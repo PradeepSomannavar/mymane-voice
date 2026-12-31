@@ -68,11 +68,11 @@ def test_dispatch_and_metrics(monkeypatch):
         pace=1.05,
         speech_sample_rate=16000,
         output_audio_codec="linear16",
-        min_buffer_size=30,
-        max_chunk_length=150,
+        min_buffer_size=180,
+        max_chunk_length=250,
         pitch=0.0,
         loudness=1.0,
-        temperature=0.65,
+        temperature=0.2,
         target_language_code="kn-IN",
     )
     assert session.start.call_args.kwargs["record"] is False

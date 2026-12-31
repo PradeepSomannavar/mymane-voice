@@ -81,7 +81,7 @@ def test_cues_and_consistent_chaitra_voice():
     t = PROFILE.timing
     v = PROFILE.voice
     assert v.calm == v.precise == v.pace == v.brisk == 1.05
-    assert v.temperature == 0.65
+    assert v.temperature == 0.2
     assert b.endpoint("yes") == t.quick
     assert b.endpoint("a flat in...") == t.incomplete
     assert b.endpoint("um...") == t.hesitation
@@ -149,9 +149,11 @@ def test_breath_group_chunking_avoids_short_chops():
                 "kn",
             )
         ]
-        # Short opening stays merged into one continuous chunk rather than chopping mid-reply.
+        # Entire short turn stays in one continuous TTS utterance with zero mid-sentence chops.
         assert len(chunks) == 1
-        assert chunks[0] == spoken("ಹಲೋ, ತಿಳಕವಾಡಿಯಲ್ಲಿ ಒಂದು ಮನೆ ಇದೆ. ₹17,500. Sadashiv Nagar", "kn")
+        assert chunks[0] == spoken(
+            "ಹಲೋ, ತಿಳಕವಾಡಿಯಲ್ಲಿ ಒಂದು ಮನೆ ಇದೆ. ₹17,500. Sadashiv Nagar", "kn"
+        )
 
     asyncio.run(run())
 

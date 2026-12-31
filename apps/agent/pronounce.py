@@ -452,32 +452,13 @@ TRAILING_INCOMPLETE = re.compile(r"(?:₹|\bINR\b|\bRs\.?|\d[,\d.]*)\s*$", re.IG
 
 
 async def speech_chunks(text, lang):
-    pending = ""
-    prefixes = tuple(key.casefold().split()[0] for key in PROFILE.pronunciations if " " in key)
+    # Collect the full short 1-line reply (~12-16 words) before sending to Sarvam TTS so
+    # bulbul:v4-flash synthesizes the entire utterance in one unbroken prosodic pass
+    # (zero mid-word cuts and steady pitch/timbre across the whole turn).
+    parts: list[str] = []
     async for chunk in text:
-        pending += chunk
-        while (match := SENTENCE_END.search(pending)) and match.end() >= 35:
-            phrase, pending = pending[: match.end()], pending[match.end() :]
-            yield spoken(phrase, lang)
-        if (
-            len(pending) >= 48
-            and (cm := CLAUSE_END.search(pending, 28))
-            and not TRAILING_INCOMPLETE.search(pending[: cm.end()])
-        ):
-            phrase, pending = pending[: cm.end()], pending[cm.end() :]
-            yield spoken(phrase, lang)
-            continue
-        if len(pending) < 80 or TRAILING_INCOMPLETE.search(pending):
-            continue
-        # The last word may be an unfinished model token.
-        first, sep, last = pending.rpartition(" ")
-        if (
-            sep
-            and first.strip()
-            and first.split()[-1].casefold() not in prefixes
-            and not TRAILING_INCOMPLETE.search(first)
-        ):
-            yield spoken(first + sep, lang)
-            pending = last
-    if pending:
-        yield spoken(pending, lang)
+        if chunk:
+            parts.append(chunk)
+    full = "".join(parts)
+    if full:
+        yield spoken(full, lang)
