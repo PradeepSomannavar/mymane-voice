@@ -77,9 +77,7 @@ def _prewarm(proc: JobProcess) -> None:
 
 _idle_processes = max(1, int(os.getenv("MYMANE_IDLE_PROCESSES", "1")))
 _executor_mode = os.getenv("MYMANE_JOB_EXECUTOR", "thread").strip().lower()
-_job_executor = (
-    JobExecutorType.PROCESS if _executor_mode == "process" else JobExecutorType.THREAD
-)
+_job_executor = JobExecutorType.PROCESS if _executor_mode == "process" else JobExecutorType.THREAD
 server = AgentServer(
     host=os.getenv("MYMANE_AGENT_HOST", "127.0.0.1"),
     num_idle_processes=_idle_processes,
@@ -653,7 +651,9 @@ async def entry(ctx: JobContext):
     )
     proc = getattr(ctx, "proc", None)
     prewarmed_vad = proc.userdata.get("vad") if proc is not None else None
-    session = make_session(voice, vad=prewarmed_vad) if prewarmed_vad is not None else make_session(voice)
+    session = (
+        make_session(voice, vad=prewarmed_vad) if prewarmed_vad is not None else make_session(voice)
+    )
     pending = set()
     started_at = datetime.now(UTC)
     call_t0 = time.monotonic()
