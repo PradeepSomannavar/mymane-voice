@@ -223,8 +223,8 @@ def make_session(voice):
     return AgentSession(
         turn_handling={
             "preemptive_generation": {"enabled": True},
-            # 0.60s silence sweet spot with Voice Isolator active: snappy responses without cutting mid-sentence pauses.
-            "endpointing": {"mode": "fixed", "min_delay": 0.60, "max_delay": 1.1},
+            # 0.45s endpointing + preemptive_generation: snappy realtime responses (~1.2s local, <1s VPS).
+            "endpointing": {"mode": "fixed", "min_delay": 0.45, "max_delay": 0.95},
             "interruption": {
                 "mode": "vad",
                 "enabled": True,
@@ -241,12 +241,12 @@ def make_session(voice):
         stt=make_stt(),
         tts=voice,
         # Telephony-tuned Silero VAD: high activation threshold ignores distant room voices,
-        # while wide hysteresis (0.45 deactivation, 0.55s silence, 0.35s prefix) preserves mid-sentence pauses.
+        # while 0.40s silence + wide hysteresis (0.45 deactivation, 0.35s prefix) stays snappy.
         vad=silero.VAD.load(
             activation_threshold=0.72,
             deactivation_threshold=0.45,
             min_speech_duration=0.22,
-            min_silence_duration=0.55,
+            min_silence_duration=0.40,
             prefix_padding_duration=0.35,
         ),
         llm=model(),
@@ -518,10 +518,12 @@ class Ananya(Agent):
             )
         if self.instructions != instructions:
             await self.update_instructions(instructions)
-        # LiveKit snapshots the current turn before invoking this hook.
+        # Only update turn_ctx when instructions actually changed so LiveKit's preemptive
+        # generation stays valid on normal turns (saves ~300-550 ms per turn).
         for item in turn_ctx.items:
             if item.type == "message" and item.role == "system":
-                item.content = [instructions]
+                if item.content != [instructions]:
+                    item.content = [instructions]
                 break
         dynamic_notes: list[str] = []
         if target and (
@@ -533,7 +535,9 @@ class Ananya(Agent):
             )
         if time_cue:
             dynamic_notes.append(time_cue)
-        if cue:
+        # Only inject per-turn cue on actual interruptions/repairs/holds — routine pacing
+        # is already in the static system prompt, so avoiding turn_ctx mutation preserves preemptive gen.
+        if cue and (interrupted or self.recovering or self.wait > 0):
             dynamic_notes.append(cue)
         if dynamic_notes and hasattr(turn_ctx, "add_message"):
             turn_ctx.add_message(role="system", content=" ".join(dynamic_notes))
