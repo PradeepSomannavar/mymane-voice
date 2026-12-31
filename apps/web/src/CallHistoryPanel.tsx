@@ -11,8 +11,6 @@ import {
 } from "lucide-react";
 import type { AuthSession } from "./auth";
 
-type Line = { role: string; text: string; time: number };
-
 type RecordingView = {
   id: string;
   contentType: string;
@@ -101,16 +99,8 @@ type CallDetail = CallSummary & {
   } | null;
 };
 
-export type LocalSessionItem = {
-  title: string;
-  when: string;
-  duration: number;
-  lines: Line[];
-};
-
 type Props = {
   session: AuthSession | null;
-  localSessions?: LocalSessionItem[];
   onOpenSignIn?: () => void;
 };
 
@@ -194,16 +184,9 @@ function langName(code: string): string {
   }
 }
 
-export function CallHistoryPanel({
-  session,
-  localSessions = [],
-  onOpenSignIn,
-}: Props) {
+export function CallHistoryPanel({ session, onOpenSignIn }: Props) {
   const [calls, setCalls] = useState<CallSummary[]>([]);
   const [selected, setSelected] = useState<CallDetail | null>(null);
-  const [selectedLocal, setSelectedLocal] = useState<LocalSessionItem | null>(
-    null,
-  );
   const [category, setCategory] = useState<CategoryKey>("all");
   const [query, setQuery] = useState("");
   const [audioUrl, setAudioUrl] = useState("");
@@ -453,51 +436,6 @@ export function CallHistoryPanel({
 
   // Signed-out view (local session calls only)
   if (!session) {
-    if (selectedLocal) {
-      return (
-        <div className="canvas-inner page">
-          <div>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => setSelectedLocal(null)}
-            >
-              <ArrowLeft />
-              Back to calls
-            </button>
-          </div>
-          <div className="card">
-            <div className="card-head">
-              <h3>{selectedLocal.title}</h3>
-              <small>
-                {selectedLocal.when} · {fmtLen(selectedLocal.duration)}
-              </small>
-            </div>
-            <div className="chat-scroll">
-              {selectedLocal.lines.map((line, i) => (
-                <div
-                  key={i}
-                  className={`chat-msg ${line.role === "user" ? "caller" : "agent"}`}
-                >
-                  <div className="chat-meta">
-                    <b>
-                      {line.role === "user"
-                        ? "Caller"
-                        : line.role === "trial"
-                          ? "Tool"
-                          : "Dhvani"}
-                    </b>
-                    <span>{fmtDuration(line.time)}</span>
-                  </div>
-                  <div className="chat-bubble">{line.text}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      );
-    }
-
     return (
       <div className="page">
         <div className="page-head">
@@ -519,53 +457,13 @@ export function CallHistoryPanel({
         </div>
 
         <div className="card">
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>When</th>
-                  <th>Session</th>
-                  <th>Turns</th>
-                  <th>Length</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {localSessions.map((entry, idx) => (
-                  <tr key={`${entry.title}-${entry.when}-${idx}`}>
-                    <td>{entry.when}</td>
-                    <td>
-                      <b>{entry.title}</b>
-                    </td>
-                    <td>{entry.lines.length}</td>
-                    <td>{fmtLen(entry.duration)}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="btn btn-ghost"
-                        onClick={() => setSelectedLocal(entry)}
-                      >
-                        Transcript
-                        <ChevronRight />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {!localSessions.length && (
-                  <tr>
-                    <td colSpan={5}>
-                      <div className="empty-state">
-                        <MessageSquareText />
-                        <h3>No calls in this tab yet</h3>
-                        <p>
-                          Start a call in Voice or sign in to view saved calls.
-                        </p>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+          <div className="empty-state">
+            <MessageSquareText />
+            <h3>Sign in to view calls</h3>
+            <p>
+              Saved phone calls, recordings, and caller requirements appear here
+              once you sign in.
+            </p>
           </div>
         </div>
       </div>
@@ -1075,8 +973,8 @@ export function CallHistoryPanel({
                       <MessageSquareText />
                       <h3>No calls match</h3>
                       <p>
-                        Start a live call in Voice to see caller details and
-                        transcripts here automatically.
+                        Inbound phone calls, caller details, and transcripts
+                        appear here automatically.
                       </p>
                     </div>
                   </td>
