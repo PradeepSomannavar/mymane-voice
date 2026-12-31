@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.prod.example
 infrastructure/livekit-sip/livekit.yaml
 infrastructure/livekit-sip/sip.yaml
 *.pem
