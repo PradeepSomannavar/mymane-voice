@@ -20,8 +20,8 @@ COMMAND = (
     r"(?:in )?LANG (?:please|only)|"
     r"LANG ?(?:ದಲ್ಲಿ|ಯಲ್ಲಿ|ನಲ್ಲಿ|ನಲ್ಲೇ|ದಲ್ಲೇ|ಒಳಗೆ|ಒಳಗ್|ಒಳಗ|ನಾಗ|ನಾಗೆ|alli|dalli|nalli|olage|olag|"
     r"में|मे|मध्ये|ात|त|तून|mein|me|madhe)? ?"
-    r"(?:ಮಾತಾಡಿ|ಮಾತನಾಡಿ|ಹೇಳಿ|ಮಾತನಾಡುತ್ತೀರಾ|ಮಾತಾಡ್ತೀರಾ|ಮಾತಾಡ್ತೀರಿ|ಮಾತಾಡಬಹುದಾ|ಬರುತ್ತಾ|ಬರುತ್ತೆ|matadi|mathadi|heli|"
-    r"बोलो|बोलिए|बोलिये|बात कीजिये|बात करें|बात करो|बात कीजिए|बात करिए|बोल सकते हैं|बात कर सकते हैं|"
+    r"(?:ಮಾತಾಡಿ|ಮಾತನಾಡಿ|ಮಾತಾಡು|ಮಾತನಾಡು|ಹೇಳಿ|ಮಾತನಾಡುತ್ತೀರಾ|ಮಾತಾಡ್ತೀರಾ|ಮಾತಾಡ್ತೀರಿ|ಮಾತಾಡಬಹುದಾ|ಬರುತ್ತಾ|ಬರುತ್ತೆ|matadi|mathadi|heli|"
+    r"बोलो|बोलिए|बोलिये|बात कीजिये|बात करें|बात करो|बात कीजिए|बात करिए|बात कर रहा हूँ|बात कर रही हूँ|बात करनी है|बोल सकते हैं|बात कर सकते हैं|"
     r"बोला|सांगा|बोलाल का|बोलू शकता का|बोलू शकता काय|बोलू शकतेस का|बोलू शकतेस काय|बोलू शकशील का|बोलता येते का|येतं का|येते का|येतं काय|bolo|boliye|bola|sanga))"
 )
 NEGATION_OR_THIRD_PARTY = re.compile(
@@ -78,7 +78,7 @@ def resolve_language(
 
 
 def requested(text: str) -> str | None:
-    text = re.sub(r"[.,!?।…\s]+", " ", text.casefold()).strip()
+    text = re.sub(r"[.,!?।…\-\s]+", " ", text.casefold()).strip()
     if not text or NEGATION_OR_THIRD_PARTY.search(text):
         return None
     for code, aliases in ALIASES.items():
