@@ -360,3 +360,70 @@ def test_unavailable_listing_and_busy_employee_fallback_recorded(env):
     assert len(filtered.json()["calls"]) == 1
     assert filtered.json()["calls"][0]["matchedPropertyIds"] == []
     assert filtered.json()["calls"][0]["taskId"] == task["id"]
+
+
+def test_manual_recording_delete_preserves_call_and_transcript(env):
+    client: TestClient = env["client"]
+    owner_tok: str = env["owner_tok"]
+    sales_tok: str = env["sales_tok"]
+
+    created = client.post(
+        "/api/calls",
+        headers={"Authorization": f"Bearer {owner_tok}"},
+        json={
+            "room_name": "call-manual-del-01",
+            "primary_language": "kn",
+            "duration_seconds": 65,
+            "english_summary": "Caller wants a 30x40 plot in Tilakwadi.",
+            "turns": [
+                {"speaker": "caller", "language": "kn", "text": "30-40 plot ಬೇಕು", "timestamp_sec": 1.0}
+            ],
+            "recording": {
+                "storage_key": "call-manual-del-01.wav",
+                "content_type": "audio/wav",
+                "duration_seconds": 65,
+                "size_bytes": 2_097_152,
+            },
+        },
+    )
+    assert created.status_code == 201
+    call_id = created.json()["call"]["id"]
+
+    # Non-admin cannot delete recordings.
+    denied = client.post(
+        "/api/recordings/delete",
+        headers={"Authorization": f"Bearer {sales_tok}"},
+        json={"callIds": [call_id]},
+    )
+    assert denied.status_code == 403
+
+    # Empty filter is rejected.
+    bad = client.post(
+        "/api/recordings/delete",
+        headers={"Authorization": f"Bearer {owner_tok}"},
+        json={},
+    )
+    assert bad.status_code == 400
+
+    # Admin deletes the selected recording; call record and transcript remain intact.
+    deleted = client.post(
+        "/api/recordings/delete",
+        headers={"Authorization": f"Bearer {owner_tok}"},
+        json={"callIds": [call_id]},
+    )
+    assert deleted.status_code == 200
+    body = deleted.json()
+    assert body["deletedCount"] == 1
+    assert body["deletedCallIds"] == [call_id]
+    assert body["freedBytes"] == 2_097_152
+
+    detail = client.get(
+        f"/api/calls/{call_id}",
+        headers={"Authorization": f"Bearer {owner_tok}"},
+    )
+    assert detail.status_code == 200
+    call = detail.json()["call"]
+    assert call["englishSummary"] == "Caller wants a 30x40 plot in Tilakwadi."
+    assert len(call["turns"]) == 1
+    assert call["recording"]["playable"] is False
+    assert call["recording"]["deletedAt"] is not None

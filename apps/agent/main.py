@@ -18,6 +18,8 @@ from livekit.agents import (
     BackgroundAudioPlayer,
     BuiltinAudioClip,
     JobContext,
+    JobExecutorType,
+    JobProcess,
     cli,
     room_io,
 )
@@ -55,7 +57,35 @@ from apps.agent.recorder import CallAudioRecorder
 from apps.agent.trial import TrialActions
 from packages.database.session import create_session_factory, database_url, get_engine
 
-server = AgentServer(host="127.0.0.1", num_idle_processes=1)
+
+def _load_vad():
+    # Telephony-tuned Silero VAD: high activation threshold ignores distant room voices,
+    # while 0.35s silence + wide hysteresis (0.45 deactivation, 0.35s prefix) stays snappy.
+    return silero.VAD.load(
+        activation_threshold=0.72,
+        deactivation_threshold=0.45,
+        min_speech_duration=0.22,
+        min_silence_duration=0.35,
+        prefix_padding_duration=0.35,
+    )
+
+
+def _prewarm(proc: JobProcess) -> None:
+    """Pre-load Silero VAD once per worker process so incoming calls have zero cold-start delay."""
+    proc.userdata["vad"] = _load_vad()
+
+
+_idle_processes = max(1, int(os.getenv("MYMANE_IDLE_PROCESSES", "1")))
+_executor_mode = os.getenv("MYMANE_JOB_EXECUTOR", "thread").strip().lower()
+_job_executor = (
+    JobExecutorType.PROCESS if _executor_mode == "process" else JobExecutorType.THREAD
+)
+server = AgentServer(
+    host=os.getenv("MYMANE_AGENT_HOST", "127.0.0.1"),
+    num_idle_processes=_idle_processes,
+    job_executor_type=_job_executor,
+    setup_fnc=_prewarm,
+)
 
 
 def model():
@@ -219,7 +249,7 @@ def make_tts(
     )
 
 
-def make_session(voice):
+def make_session(voice, *, vad=None):
     return AgentSession(
         turn_handling={
             "preemptive_generation": {"enabled": True},
@@ -240,15 +270,7 @@ def make_session(voice):
         user_away_timeout=None,
         stt=make_stt(),
         tts=voice,
-        # Telephony-tuned Silero VAD: high activation threshold ignores distant room voices,
-        # while 0.35s silence + wide hysteresis (0.45 deactivation, 0.35s prefix) stays snappy.
-        vad=silero.VAD.load(
-            activation_threshold=0.72,
-            deactivation_threshold=0.45,
-            min_speech_duration=0.22,
-            min_silence_duration=0.35,
-            prefix_padding_duration=0.35,
-        ),
+        vad=vad if vad is not None else _load_vad(),
         llm=model(),
     )
 
@@ -629,7 +651,9 @@ async def entry(ctx: JobContext):
         fallback_lang,
         from_db=runtime_cfg is not None,
     )
-    session = make_session(voice)
+    proc = getattr(ctx, "proc", None)
+    prewarmed_vad = proc.userdata.get("vad") if proc is not None else None
+    session = make_session(voice, vad=prewarmed_vad) if prewarmed_vad is not None else make_session(voice)
     pending = set()
     started_at = datetime.now(UTC)
     call_t0 = time.monotonic()

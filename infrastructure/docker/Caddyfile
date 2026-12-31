@@ -1,0 +1,11 @@
+{$MYMANE_DOMAIN} {
+    encode zstd gzip
+
+    # Proxy API + Plivo Bidirectional <Stream> WebSockets + static dashboard to FastAPI
+    reverse_proxy api:5173 {
+        header_up Host {host}
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+}
