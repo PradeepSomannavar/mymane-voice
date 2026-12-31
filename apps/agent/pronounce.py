@@ -444,13 +444,6 @@ def spoken(text: str, lang: str) -> str:
     return text
 
 
-# Flush at sentence/clause boundaries once enough text has accumulated so TTS starts
-# streaming immediately without cutting through an incomplete trailing number or currency.
-SENTENCE_END = re.compile(r"[!?।\n]|(?<!\bRs)(?<!\bsq)\.(?=\s)", re.IGNORECASE)
-CLAUSE_END = re.compile(r",\s+")
-TRAILING_INCOMPLETE = re.compile(r"(?:₹|\bINR\b|\bRs\.?|\d[,\d.]*)\s*$", re.IGNORECASE)
-
-
 async def speech_chunks(text, lang):
     # Collect the full short 1-line reply (~12-16 words) before sending to Sarvam TTS so
     # bulbul:v4-flash synthesizes the entire utterance in one unbroken prosodic pass

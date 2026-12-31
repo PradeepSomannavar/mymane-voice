@@ -151,9 +151,7 @@ def test_breath_group_chunking_avoids_short_chops():
         ]
         # Entire short turn stays in one continuous TTS utterance with zero mid-sentence chops.
         assert len(chunks) == 1
-        assert chunks[0] == spoken(
-            "ಹಲೋ, ತಿಳಕವಾಡಿಯಲ್ಲಿ ಒಂದು ಮನೆ ಇದೆ. ₹17,500. Sadashiv Nagar", "kn"
-        )
+        assert chunks[0] == spoken("ಹಲೋ, ತಿಳಕವಾಡಿಯಲ್ಲಿ ಒಂದು ಮನೆ ಇದೆ. ₹17,500. Sadashiv Nagar", "kn")
 
     asyncio.run(run())
 

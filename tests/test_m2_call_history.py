@@ -376,7 +376,12 @@ def test_manual_recording_delete_preserves_call_and_transcript(env):
             "duration_seconds": 65,
             "english_summary": "Caller wants a 30x40 plot in Tilakwadi.",
             "turns": [
-                {"speaker": "caller", "language": "kn", "text": "30-40 plot ಬೇಕು", "timestamp_sec": 1.0}
+                {
+                    "speaker": "caller",
+                    "language": "kn",
+                    "text": "30-40 plot ಬೇಕು",
+                    "timestamp_sec": 1.0,
+                }
             ],
             "recording": {
                 "storage_key": "call-manual-del-01.wav",
