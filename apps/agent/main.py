@@ -438,11 +438,34 @@ class Ananya(Agent):
 
     async def tts_node(self, text, model_settings):
         lang = self.locked or PROFILE.fallback_language
+        # Pre-buffer 400 ms of PCM audio before releasing the first frame so LiveKit/Plivo
+        # playout never starves between Sarvam's bursty WebSocket TTS chunks.
+        prebuf: list[rtc.AudioFrame] = []
+        buffered_ms = 0.0
+        flushed = False
 
         async for frame in Agent.default.tts_node(self, speech_chunks(text, lang), model_settings):
+            if not flushed:
+                prebuf.append(frame)
+                sr = int(getattr(frame, "sample_rate", 16000) or 16000)
+                spc = int(getattr(frame, "samples_per_channel", 0) or 0)
+                buffered_ms += (spc / sr) * 1000.0 if spc else 0.0
+                if buffered_ms >= 400.0:
+                    flushed = True
+                    for item in prebuf:
+                        if self.recorder is not None:
+                            self.recorder.record_agent_frame(item)
+                        yield item
+                    prebuf.clear()
+                continue
             if self.recorder is not None:
                 self.recorder.record_agent_frame(frame)
             yield frame
+
+        for item in prebuf:
+            if self.recorder is not None:
+                self.recorder.record_agent_frame(item)
+            yield item
 
     async def on_user_turn_completed(self, turn_ctx, new_message):
         text = new_message.text_content or ""
